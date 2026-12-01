@@ -4,7 +4,7 @@
     <title lang="EN">Audio In</title>
   </details>
   <plugins>
-    <plugin name="AudioIn" version="0.1.0" minTarget="8.0" maxTarget="*">
+    <plugin name="AudioIn" version="0.1.0" target="unix" minTarget="8.0" maxTarget="*">
       <title lang="EN">Audio In</title>
       <title lang="SR">Audio ulaz</title>
       <desc lang="EN">Listen to and record an analog source (turntable, cassette, tuner...) connected to the server's sound card.</desc>
