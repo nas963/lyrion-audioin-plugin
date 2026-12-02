@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Uklanja plugin AudioIn. Pokrece se kao root:
+# Removes the AudioIn plugin. Run as root:
 #   sudo bash uninstall.sh
-# Restartuje Lyrion. Snimljeni albumi (AudioIn-Rips) ostaju, a korisnik squeezeboxserver ostaje u grupi audio.
+# Restarts Lyrion. Recorded albums (AudioIn-Rips) stay, and the squeezeboxserver user stays in the audio group.
 set -euo pipefail
 
 STAGE="$(cd "$(dirname "$0")" && pwd)"
@@ -12,8 +12,8 @@ EXT_PREFS="$PREFS/plugin/extensions.prefs"
 REPO_URL=https://nas963.github.io/lyrion-audioin-plugin/repo.xml
 CUSTOM="$PREFS/material-skin/custom.js"
 
-# Uklanja samo AudioIn blok iz fajla (od "// AudioIn start" do "// AudioIn end"); ostalo se ne dira.
-# Upis je atomski (privremeni fajl u istom folderu pa rename). Fajl bez bloka se ne menja.
+# Removes only the AudioIn block from the file (from "// AudioIn start" to "// AudioIn end"); the rest is not touched.
+# The write is atomic (a temp file in the same folder, then rename). A file without the block does not change.
 remove_audioin_block() {
     perl -e '
         my $file = shift;
@@ -38,9 +38,9 @@ remove_audioin_block() {
 }
 
 main() {
-    [ "$(id -u)" -eq 0 ] || { echo "Pokreni kao root: sudo bash uninstall.sh"; exit 1; }
+    [ "$(id -u)" -eq 0 ] || { echo "Run as root: sudo bash uninstall.sh"; exit 1; }
 
-    # Lyrion stoji dok se menjaju plugin i prefs (pri gasenju upisuje svoje prefs)
+    # Lyrion is stopped while the plugin and prefs change (it writes its prefs on shutdown)
     systemctl stop lyrionmusicserver
     rm -rf "$PLUGIN" "$OLD_PLUGIN"
     if [ -f "$EXT_PREFS" ] && [ -f "$STAGE/lms-repo.py" ]; then
@@ -53,10 +53,10 @@ main() {
         remove_audioin_block "$CUSTOM"
     fi
 
-    echo "Snimci i albumi (AudioIn-Rips) i korisnik u grupi audio ostaju netaknuti."
+    echo "Recordings and albums (AudioIn-Rips) and the user in the audio group are left untouched."
     systemctl start lyrionmusicserver
     systemctl is-active lyrionmusicserver
-    echo "UKLONJENO"
+    echo "REMOVED"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

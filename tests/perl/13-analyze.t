@@ -13,54 +13,54 @@ my $p = Plugins::AudioIn::Peaks->new(rate => $rate);
 my $peaks = Plugins::AudioIn::Peaks::parse($p->add($rec->{pcm}) . $p->flush);
 my @want = @{ $rec->{tracks} };
 
-sub near { my ($got, $exp, $tol, $name) = @_; ok(abs($got - $exp) <= $tol, sprintf('%s (%.2f s, ocekivano %.2f s)', $name, $got / $rate, $exp / $rate)) }
+sub near { my ($got, $exp, $tol, $name) = @_; ok(abs($got - $exp) <= $tol, sprintf('%s (%.2f s, expected %.2f s)', $name, $got / $rate, $exp / $rate)) }
 
-# 1. samo tisina
+# 1. silence only
 my $r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, frames => $rec->{frames});
-ok($r->{floor_db} < -50 && $r->{floor_db} > -70, "pod suma $r->{floor_db} dBFS");
-ok($r->{thr_db} <= -45, "prag $r->{thr_db} dBFS");
-is(scalar @{ $r->{tracks} }, 4, '4 pesme (tih prolaz i klikovi ne seku)') or diag explain $r->{tracks};
+ok($r->{floor_db} < -50 && $r->{floor_db} > -70, "noise floor $r->{floor_db} dBFS");
+ok($r->{thr_db} <= -45, "threshold $r->{thr_db} dBFS");
+is(scalar @{ $r->{tracks} }, 4, '4 tracks (a quiet passage and clicks do not cut)') or diag explain $r->{tracks};
 my $tol = 0.06 * $rate;
-near($r->{tracks}[0]{start}, $want[0][0] - 0.5 * $rate, $tol, 'prva pesma: 0.5 s pre zvuka');
+near($r->{tracks}[0]{start}, $want[0][0] - 0.5 * $rate, $tol, 'first track: 0.5 s before the sound');
 for my $i (1 .. 3) {
-	near($r->{tracks}[$i]{start}, $want[$i][0] - 0.5 * $rate, $tol, "pesma " . ($i + 1) . ": 0.5 s pre zvuka");
-	is($r->{tracks}[$i]{from}, 'silence', "pesma " . ($i + 1) . ": granica iz pauze");
-	is($r->{tracks}[ $i - 1 ]{end}, $r->{tracks}[$i]{start}, "pesme " . $i . "/" . ($i + 1) . " se nastavljaju bez rupe");
+	near($r->{tracks}[$i]{start}, $want[$i][0] - 0.5 * $rate, $tol, "track " . ($i + 1) . ": 0.5 s before the sound");
+	is($r->{tracks}[$i]{from}, 'silence', "track " . ($i + 1) . ": boundary from a pause");
+	is($r->{tracks}[ $i - 1 ]{end}, $r->{tracks}[$i]{start}, "tracks " . $i . "/" . ($i + 1) . " continue without a gap");
 }
-near($r->{tracks}[-1]{end}, $want[-1][1] + 1.5 * $rate, $tol, 'kraj: 1.5 s posle zvuka (izlazni zleb odsecen)');
+near($r->{tracks}[-1]{end}, $want[-1][1] + 1.5 * $rate, $tol, 'end: 1.5 s after the sound (lead-out groove cut off)');
 
-# 2. sredina pauze
+# 2. middle of the pause
 $r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, opt => { place => 'middle' });
-near($r->{tracks}[1]{start}, ($want[0][1] + $want[1][0]) / 2, 0.1 * $rate, 'granica na sredini pauze');
+near($r->{tracks}[1]{start}, ($want[0][1] + $want[1][0]) / 2, 0.1 * $rate, 'boundary in the middle of the pause');
 
-# 3. rucni marker 3 s posle pocetka pauze se pomera na pauzu; marker daleko od pauze ostaje
+# 3. a manual marker 3 s after the start of a pause moves to the pause; a marker far from a pause stays
 my $late = $want[1][0] + 3 * $rate;
-my $far = $want[0][0] + 10 * $rate;    # sredina prve pesme: 10 s od pauza
+my $far = $want[0][0] + 10 * $rate;    # middle of the first track: 10 s from the pauses
 $r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate,
 	markers => [ { frame => $late, kind => 'user' }, { frame => $far, kind => 'user' } ]);
-is(scalar @{ $r->{tracks} }, 5, q(marker usred prve pesme dodaje granicu));
-is($r->{tracks}[2]{from}, q(user), 'marker blizu pauze -> granica pauze, izvor user');
-near($r->{tracks}[2]{start}, $want[1][0] - 0.5 * $rate, $tol, q(marker pomeren na pauzu));
-is($r->{tracks}[1]{start}, $far, 'marker bez pauze u krugu ostaje gde je');
+is(scalar @{ $r->{tracks} }, 5, q(a marker in the middle of the first track adds a boundary));
+is($r->{tracks}[2]{from}, q(user), 'a marker near a pause -> the pause boundary, source user');
+near($r->{tracks}[2]{start}, $want[1][0] - 0.5 * $rate, $tol, q(marker moved to the pause));
+is($r->{tracks}[1]{start}, $far, 'a marker without a pause nearby stays where it is');
 
-# 4. ocekivana trajanja: 3 pesme po metapodacima (druga i treca su "jedna" pesma bez pauze nije moguce,
-#    pa uzimamo trajanja koja spajaju pesme 3 i 4) -> bira 2 granice od 3 pauze
+# 4. expected durations: 3 tracks by metadata (the second and third as "one" track without a pause is not possible,
+#    so we take durations that join tracks 3 and 4) -> chooses 2 boundaries out of 3 pauses
 my @d = (($want[0][1] - $want[0][0]) / $rate + 2, ($want[1][1] - $want[1][0]) / $rate + 1.5,
 	($want[3][1] - $want[2][0]) / $rate + 1.5);
 $r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, durations => \@d);
-is(scalar @{ $r->{tracks} }, 3, 'trajanja: tacno 3 pesme');
-near($r->{tracks}[2]{start}, $want[2][0] - 0.5 * $rate, $tol, 'trajanja: izostavljena pauza izmedju 3. i 4.');
+is(scalar @{ $r->{tracks} }, 3, 'durations: exactly 3 tracks');
+near($r->{tracks}[2]{start}, $want[2][0] - 0.5 * $rate, $tol, 'durations: the pause between 3 and 4 left out');
 
-# 5. trajanja bez pauze za granicu -> procena
+# 5. durations without a pause for a boundary -> estimate
 @d = (10, 10, (($want[0][1] - $want[0][0]) / $rate) - 18 + 2, map { ($_->[1] - $_->[0]) / $rate + 2 } @want[ 1 .. 3 ]);
 $r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, durations => \@d);
-is(scalar @{ $r->{tracks} }, 6, 'trajanja: 6 pesama');
-ok((grep { $_->{from} eq 'estimate' } @{ $r->{tracks} }), 'granica bez pauze je procena');
+is(scalar @{ $r->{tracks} }, 6, 'durations: 6 tracks');
+ok((grep { $_->{from} eq 'estimate' } @{ $r->{tracks} }), 'a boundary without a pause is an estimate');
 
-# 6. prazno i tisina
+# 6. empty and silence
 $r = Plugins::AudioIn::Analyze::analyze(peaks => [], rate => $rate, frames => 1000);
-is_deeply($r->{tracks}, [ { start => 0, end => 1000, from => 'edge' } ], 'prazno: ceo snimak');
+is_deeply($r->{tracks}, [ { start => 0, end => 1000, from => 'edge' } ], 'empty: the whole take');
 $r = Plugins::AudioIn::Analyze::analyze(peaks => [ map { [ 2, 2, 1 ] } 1 .. 500 ], rate => $rate);
-is(scalar @{ $r->{tracks} }, 1, 'samo sum: jedna celina');
+is(scalar @{ $r->{tracks} }, 1, 'only noise: one whole');
 
 done_testing;

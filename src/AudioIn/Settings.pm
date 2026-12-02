@@ -1,8 +1,8 @@
 package Plugins::AudioIn::Settings;
 
-# Stranica podesavanja (Slim::Web::Settings). Cuvanje ide kroz validate(): ili se sacuva sve, ili nista
-# (greske se prikazuju uz uneto). Lista ulaza dolazi iz /proc/asound (Devices.pm); izbor ulaza se cuva
-# kao device + format + rate + channels/leftChannel/rightChannel.
+# Settings page (Slim::Web::Settings). Saving goes through validate(): either everything is saved or nothing
+# (errors are shown next to the input). The list of inputs comes from /proc/asound (Devices.pm); the input choice is saved
+# as device + format + rate + channels/leftChannel/rightChannel.
 
 use strict;
 use warnings;
@@ -35,10 +35,10 @@ sub _abs_clean {
 	return defined $v && $v =~ m{^/} && $v !~ m{(?:^|/)\.\.(?:/|\z)} && $v !~ /[\x00-\x1f]/ ? 1 : 0;
 }
 
-# inputMap "kanala:levi:desni" (0-based) <-> prefs channels/leftChannel/rightChannel
+# inputMap "channels:left:right" (0-based) <-> prefs channels/leftChannel/rightChannel
 sub input_map { my ($p) = @_; return join(':', map { $p->{$_} // 0 } qw(channels leftChannel rightChannel)) }
 
-# Opcije za izbor kanala za uredjaj sa $n kanala: stereo parovi i mono kanali.
+# Options for choosing channels for a device with $n channels: stereo pairs and mono channels.
 sub map_options {
 	my ($n) = @_;
 	$n = 2 unless $n && $n > 0;
@@ -55,7 +55,7 @@ sub _num {
 	return $v >= $lo && $v <= $hi ? $v + 0 : undef;
 }
 
-# validate(\%ulaz) -> (\%za_cuvanje, \%greske)
+# validate(\%input) -> (\%to_save, \%errors)
 sub validate {
 	my ($in) = @_;
 	my (%c, %e);
@@ -103,8 +103,8 @@ sub validate {
 	return (\%c, \%e);
 }
 
-# Kartice koje ne javljaju mogucnosti kroz /proc (nisu USB) se kratko ispituju preko arecord-a.
-# Rezultat se pamti 10 min; uredjaj koji je otvoren (snimanje/slusanje) se ne dira.
+# Cards that do not report their capabilities through /proc (not USB) are probed briefly via arecord.
+# The result is remembered for 10 min; a device that is open (recording/listening) is not touched.
 my %PROBED;
 use constant PROBE_TTL => 600;
 
@@ -147,7 +147,7 @@ sub handler {
 			$params->{warning} = join '<br/>', map { Slim::Utils::Strings::string($err->{$_}) } grep { $err->{$_} } @SHOWN;
 		}
 		else {
-			# ulaz se menja odjednom (jedan ponovni start ulaza, ne po jedan za svaki pref)
+			# the input changes all at once (one input restart, not one per pref)
 			$prefs->set($_, $clean->{$_}) for grep { $_ ne 'device' } sort keys %$clean;
 			$prefs->set('device', $clean->{device});
 			%view = (%view, %$clean, inputMap => input_map($clean));

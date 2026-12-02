@@ -1,8 +1,8 @@
 package Plugins::AudioIn::Plugin;
 
-# Veza AudioIn jedinica sa Lyrion-om: prefs, CLI komande ['audioin', ...], audioin:// handler,
-# Jobs backend na LMS event loop-u, pomocni proces audioin-capture (jedini drzi ulaz).
-# Pravila stanja su u State.pm (cist Perl); ovde je samo LMS sloj.
+# Binds the AudioIn units to Lyrion: prefs, CLI commands ['audioin', ...], audioin:// handler,
+# Jobs backend on the LMS event loop, the audioin-capture helper process (the only one that holds the input).
+# The state rules are in State.pm (pure Perl); here is only the LMS layer.
 
 use strict;
 use warnings;
@@ -50,9 +50,9 @@ use Plugins::AudioIn::Tools;
 
 our $VERSION = '0.1.0';
 
-use constant START_DELAY  => 2;     # s posle starta plugina
-use constant IDLE_EVERY   => 30;    # s, provera neaktivnosti ulaza
-use constant OPEN_WAIT    => 8;     # s, Slusaj ceka da se ulaz otvori
+use constant START_DELAY  => 2;     # s after the plugin start
+use constant IDLE_EVERY   => 30;    # s, input inactivity check
+use constant OPEN_WAIT    => 8;     # s, Listen waits for the input to open
 
 my $prefs = preferences('plugin.audioin');
 my $log = Slim::Utils::Log->addLogCategory({
@@ -74,7 +74,7 @@ my $PLUGIN_DIR = do {
 
 sub getDisplayName { 'PLUGIN_AUDIOIN' }
 
-# ---------- tajmeri i Jobs backend ----------
+# ---------- timers and Jobs backend ----------
 
 sub _timer {
 	my ($secs, $cb) = @_;
@@ -112,7 +112,7 @@ sub _io_backend {
 	};
 }
 
-# ---------- pomocne ----------
+# ---------- helpers ----------
 
 sub _rips_dir { return Plugins::AudioIn::Config::rips_dir($prefs->get('ripsDir')) }
 
@@ -123,7 +123,7 @@ sub _helper_argv {
 		'--ring-sec', $sec ];
 }
 
-# Sta plejer svira i koliko je odsvirao (za marker po onome sto korisnik cuje).
+# What the player plays and how much it has played (for a marker by what the user hears).
 sub _player_pos {
 	my ($id) = @_;
 	my $client = Slim::Player::Client::getClient($id) or return ();
@@ -132,7 +132,7 @@ sub _player_pos {
 	return ($url, $el);
 }
 
-# Uredjaj koji je trenutno otvoren (Settings ga ne ispituje dok je u upotrebi).
+# The device that is open right now (Settings does not probe it while it is in use).
 sub input_device {
 	return undef unless $STATE && $STATE->{input}{open} && ($STATE->{input}{src} // '') eq 'alsa';
 	return $STATE->{input}{dev};
@@ -161,7 +161,7 @@ sub initPlugin {
 	$prefs->init({ %Plugins::AudioIn::Config::DEFAULTS });
 	Plugins::AudioIn::Jobs::set_io_backend(_io_backend());
 
-	# zip paket ne cuva uvek x bit: tap mora biti izvrsan da bi ga LMS nasao (findbin trazi -x)
+	# the zip package does not always keep the x bit: tap must be executable for LMS to find it (findbin looks for -x)
 	my $tap = catfile($PLUGIN_DIR, 'Bin', 'audioin-tap');
 	chmod 0755, $tap if -f $tap && !-x $tap;
 
@@ -194,8 +194,8 @@ sub initPlugin {
 	$START = _timer(START_DELAY, sub { $CAPTURE->start if $CAPTURE });
 	$IDLE = _timer(IDLE_EVERY, \&_idle_tick);
 
-	# promena ulaza: ako je otvoren, ponovo se otvara sa novim podesavanjima
-	# (stranica podesavanja menja vise prefs-a odjednom: jedno ponovno otvaranje, ne po jedno za svaki)
+	# input change: if it is open, it is reopened with the new settings
+	# (the settings page changes several prefs at once: one reopen, not one for each)
 	my $reopen;
 	$prefs->setChange(sub {
 		return unless $STATE && $STATE->{input}{open} && !$STATE->{rec};
@@ -206,7 +206,7 @@ sub initPlugin {
 			$STATE->close_input;
 			my $tries = 0;
 			my $go;
-			$go = sub {    # ceka 'closed' pa otvara sa novim podesavanjima
+			$go = sub {    # waits for 'closed', then opens with the new settings
 				if ($STATE->{input}{open} && ++$tries < 25) { _timer(0.2, $go); return }
 				undef $go;
 				$STATE->open_input;
@@ -221,7 +221,7 @@ sub initPlugin {
 	require Plugins::AudioIn::Web;
 	Plugins::AudioIn::Web->init(sessions => $SESSIONS);
 
-	# meni "Audio ulaz" za aplikacije i Material, i stavka na Material pocetnoj strani
+	# the "Audio input" menu for apps and Material, and the item on the Material home page
 	Slim::Menu::BrowseLibrary->registerNode(Plugins::AudioIn::Menu::node(sub {
 		my ($client, $cb, $args) = @_;
 		Plugins::AudioIn::Menu::feed($client, $cb, $args, $STATE ? $STATE->snapshot : undef, {
@@ -229,7 +229,7 @@ sub initPlugin {
 		});
 	}));
 	eval { Plugins::AudioIn::MaterialBridge::install(catdir(Slim::Utils::Prefs::dir(), 'material-skin')); 1 }
-		or $log->error("Material Skin dodatak nije postavljen: $@");
+		or $log->error("Material Skin addition not set up: $@");
 
 	my %cmd = (
 		status         => [ 0, 1, 1, \&_cli_status ],
@@ -261,8 +261,8 @@ sub initPlugin {
 	);
 	Slim::Control::Request::addDispatch([ 'audioin', $_ ], $cmd{$_}) for keys %cmd;
 
-	$log->info("AudioIn $VERSION: izvor " . ($prefs->get('source') // '') . ' ' . ($prefs->get('device') // '')
-		. ', snimci ' . _rips_dir());
+	$log->info("AudioIn $VERSION: source " . ($prefs->get('source') // '') . ' ' . ($prefs->get('device') // '')
+		. ', recordings ' . _rips_dir());
 	return;
 }
 
@@ -271,9 +271,9 @@ sub shutdownPlugin {
 	_cancel_timer($START);
 	_cancel_timer($IDLE);
 	if ($CAPTURE) {
-		my $job = $CAPTURE->stop;    # quit + EOF: pomocnik zavrsava snimak u toku
+		my $job = $CAPTURE->stop;    # quit + EOF: the helper finishes the recording in progress
 		undef $CAPTURE;
-		# kratko cekanje da flac zatvori fajl, pa kill (Jobs::kill_all) za sve sto je ostalo
+		# a short wait for flac to close the file, then kill (Jobs::kill_all) for everything that is left
 		my $t = Time::HiRes::time() + 3;
 		while ($job && $job->is_running && Time::HiRes::time() < $t) {
 			Time::HiRes::sleep(0.1);
@@ -348,7 +348,7 @@ sub _client_of {
 	return $c;
 }
 
-# Slusaj: otvara ulaz ako treba, ceka da se otvori, pa pusta audioin://live na plejeru.
+# Listen: opens the input if needed, waits for it to open, then plays audioin://live on the player.
 sub _cli_listen {
 	my ($request) = @_;
 	my $client = _client_of($request) or return _done($request, 0, { error => 'no_player' });
@@ -436,7 +436,7 @@ sub _cli_sessions {
 	return;
 }
 
-# ---------- pesme: pregled, analiza, izmene, slusanje granice, izvoz ----------
+# ---------- tracks: overview, analysis, edits, listening to a boundary, export ----------
 
 sub _cli_take {
 	my ($request) = @_;
@@ -466,7 +466,7 @@ sub _cli_tracks {
 	_simple($request, $EDITOR->set_tracks(_param($request, 'id'), _param($request, 'take'), $tracks));
 }
 
-# Pusta snimak na plejeru od zadatog frejma (minus 3 s), da se granica proveri na uvo.
+# Plays the take on the player from the given frame (minus 3 s), so the boundary can be checked by ear.
 sub _cli_preview {
 	my ($request) = @_;
 	my $client = _client_of($request) or return _done($request, 0, { error => 'no_player' });
@@ -502,10 +502,10 @@ sub _cli_export {
 		}));
 }
 
-# ---------- premestanje u biblioteku ----------
+# ---------- moving to the library ----------
 
-use constant MOVE_LIMIT => 1800;    # s, cp preko diskova se ubija posle ovoliko
-my %MOVING;                          # id sesije -> 1 dok traje
+use constant MOVE_LIMIT => 1800;    # s, a cp across disks is killed after this long
+my %MOVING;                          # session id -> 1 while it runs
 
 sub media_dirs {
 	return [ map { Slim::Utils::Unicode::utf8decode_locale($_) } grep { defined && length } @{ Slim::Utils::Misc::getMediaDirs('audio') || [] } ];
@@ -526,7 +526,7 @@ sub _cli_mkdir {
 	_done($request, $dir ? 1 : 0, $dir ? undef : { error => $err }, $dir ? (path => $dir) : ());
 }
 
-# Poslednji izvoz sesije (jos u folderu za snimke) ide u izabrani folder biblioteke, pa se skenira samo on.
+# The last export of the session (still in the recordings folder) goes into the chosen library folder, then only it is scanned.
 sub _cli_move {
 	my ($request) = @_;
 	my $sid = _param($request, 'id');
@@ -545,7 +545,7 @@ sub _cli_move {
 		spawn     => sub {
 			my ($argv, $on_exit) = @_;
 			my $job = Plugins::AudioIn::Jobs->spawn(argv => [ Plugins::AudioIn::Jobs::low_prio(@$argv) ], on_exit => $on_exit,
-				on_line => sub { push @cp_out, $_[0]; shift @cp_out if @cp_out > 5 });    # poruke cp-a za log
+				on_line => sub { push @cp_out, $_[0]; shift @cp_out if @cp_out > 5 });    # cp messages for the log
 			_timer(MOVE_LIMIT, sub { $timed_out = 1; $job->kill if $job->is_running });
 		},
 		on_done => sub {
@@ -562,7 +562,7 @@ sub _cli_move {
 			elsif ($e) { $e->{move_error} = $timed_out ? 'timeout' : ($merr || 'move_failed') }
 			$SESSIONS->save($fresh) if $fresh;
 			$STATE->_changed if $STATE;
-			return $log->error("premestanje u biblioteku: " . ($merr || 'move_failed') . (@cp_out ? ' | ' . join(' | ', @cp_out) : '')) unless $ok;
+			return $log->error("move to library: " . ($merr || 'move_failed') . (@cp_out ? ' | ' . join(' | ', @cp_out) : '')) unless $ok;
 			Plugins::AudioIn::Library::rescan_when_idle($dest,
 				still_scanning => sub { eval { Slim::Music::Import->stillScanning } ? 1 : 0 },
 				timer          => sub { _timer(@_); return },
@@ -578,14 +578,14 @@ sub _cli_move {
 # ---------- MusicBrainz ----------
 
 use constant HTTP_TIMEOUT => 15;
-use constant MB_GAP       => 1.1;    # s izmedju zahteva (MusicBrainz pravilo: najvise 1 u sekundi)
+use constant MB_GAP       => 1.1;    # s between requests (MusicBrainz rule: at most 1 per second)
 
 my $UA = "AudioIn/$VERSION ( https://github.com/nas963/lyrion-audioin-plugin )";
 my @MB_QUEUE;
 my $MB_NEXT = 0;
 my $MB_TIMER;
 
-# Zahtevi prema musicbrainz.org idu kroz red sa razmakom MB_GAP; ostali (omot) odmah.
+# Requests to musicbrainz.org go through a queue spaced by MB_GAP; the others (cover) right away.
 sub _http_get {
 	my ($url, $ok, $err, %o) = @_;
 	my $go = sub {
@@ -631,7 +631,7 @@ sub _json_get {
 	return;
 }
 
-# Ponovni pokusaj kad je MusicBrainz zauzet (cesto vraca "server busy").
+# A retry when MusicBrainz is busy (it often returns "server busy").
 sub _json_get_retry {
 	my ($url, $cb, $tries) = @_;
 	$tries //= 3;
@@ -663,7 +663,7 @@ sub _cli_mb_search {
 	return;
 }
 
-# Izdanje -> sesija (metapodaci, pesme po stranama, ponovna analiza snimaka), pa omot u pozadini.
+# Release -> session (metadata, tracks by side, a new analysis of the takes), then the cover in the background.
 sub _cli_mb_apply {
 	my ($request) = @_;
 	my $sid = _param($request, 'id');
@@ -677,7 +677,7 @@ sub _cli_mb_apply {
 		my $rel = Plugins::AudioIn::Metadata::parse_release($j) or return _done($request, 0, { error => 'mb_bad_response' });
 		my ($ok, $e, $res) = $EDITOR->apply_release($sid, $rel);
 		return _done($request, 0, $e) unless $ok;
-		_fetch_cover($SESSIONS->get($sid), $rel);    # izdanje bez omota: omot grupe izdanja
+		_fetch_cover($SESSIONS->get($sid), $rel);    # a release without a cover: the release group cover
 		$request->addResult(ok => 1);
 		$request->addResult(parts => $res->{parts});
 		$request->addResult(analyzed => $res->{analyzed});

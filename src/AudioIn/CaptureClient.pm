@@ -1,12 +1,12 @@
 package Plugins::AudioIn::CaptureClient;
 
-# LMS strana pomocnog procesa audioin-capture: pokretanje preko Jobs-a (stdin pipe), komande,
-# dogadjaji, restart sa backoff-om ako pomocnik umre. Cist Perl; spawn i tajmeri se ubacuju.
+# LMS side of the audioin-capture helper process: start via Jobs (stdin pipe), commands,
+# events, restart with backoff if the helper dies. Pure Perl; spawn and timers are injected.
 #
 # new(argv => sub -> [argv], spawn => sub(%a) -> $job, timer => sub($s, $cb) -> $h,
-#     cancel_timer => sub($h), on_event => sub(\%ev), log => sub($nivo, $poruka),
+#     cancel_timer => sub($h), on_event => sub(\%ev), log => sub($level, $message),
 #     [backoff => [1, 2, 5, 10, 30, 60], stable => 60, now => sub])
-# send(\%cmd) -> 1|0. Dogadjaj {"ev":"helper","state":"down"} kad pomocnik umre (pre restarta).
+# send(\%cmd) -> 1|0. Event {"ev":"helper","state":"down"} when the helper dies (before the restart).
 
 use strict;
 use warnings;
@@ -19,7 +19,7 @@ my $JSON = JSON::PP->new->ascii->canonical;
 
 sub new {
 	my ($class, %o) = @_;
-	for (qw(argv spawn timer)) { die "CaptureClient: $_ je obavezan\n" unless $o{$_} }
+	for (qw(argv spawn timer)) { die "CaptureClient: $_ is required\n" unless $o{$_} }
 	return bless {
 		%o,
 		backoff => $o{backoff} || [ 1, 2, 5, 10, 30, 60 ],
@@ -57,7 +57,7 @@ sub start {
 		);
 	};
 	unless ($job) {
-		$self->_log(warn => 'audioin-capture nije pokrenut: ' . ($@ || 'nema posla'));
+		$self->_log(warn => 'audioin-capture not started: ' . ($@ || 'no job'));
 		$self->_schedule_restart;
 		return;
 	}
@@ -67,7 +67,7 @@ sub start {
 	return;
 }
 
-# Gasenje: quit + EOF (pomocnik zavrsava snimak u toku), pa kill posle roka u Jobs-u.
+# Shutdown: quit + EOF (the helper finishes the recording in progress), then kill after the deadline in Jobs.
 sub stop {
 	my ($self) = @_;
 	$self->{stopped} = 1;
@@ -97,7 +97,7 @@ sub _line {
 		return;
 	}
 	$self->{ready} = 1 if $ev->{ev} eq 'ready';
-	eval { $self->{on_event}->($ev) if $self->{on_event}; 1 } or $self->_log(warn => "dogadjaj $ev->{ev}: $@");
+	eval { $self->{on_event}->($ev) if $self->{on_event}; 1 } or $self->_log(warn => "event $ev->{ev}: $@");
 	return;
 }
 
@@ -108,7 +108,7 @@ sub _exited {
 	$self->{ready} = 0;
 	eval { $self->{on_event}->({ ev => 'helper', state => 'down', status => $status }) if $self->{on_event}; 1 };
 	return if $self->{stopped};
-	$self->_log(warn => "audioin-capture je izasao (status $status)");
+	$self->_log(warn => "audioin-capture exited (status $status)");
 	$self->{fails} = 0 if $self->{started} && $self->{now}->() - $self->{started} > $self->{stable};
 	$self->_schedule_restart;
 	return;

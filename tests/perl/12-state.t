@@ -11,23 +11,23 @@ my $ses = Plugins::AudioIn::Sessions->new(root => sub { $root });
 
 # ---------- Sessions ----------
 my ($s, $err) = $ses->create(type => 'vinyl', artist => 'Miles Davis', album => 'Kind of Blue', now => 1700000000);
-ok($s, 'sesija napravljena') or diag $err;
-like($s->{id}, qr/^\d{8}-\d{6}\z/, 'id sesije');
-is_deeply([ map { $_->{name} } @{ $s->{parts} } ], [qw(A B)], 'ploca: strane A i B');
+ok($s, 'session created') or diag $err;
+like($s->{id}, qr/^\d{8}-\d{6}\z/, 'session id');
+is_deeply([ map { $_->{name} } @{ $s->{parts} } ], [qw(A B)], 'record: sides A and B');
 my ($s2) = $ses->create(type => 'radio', now => 1700000000);
-is($s2->{id}, "$s->{id}-2", 'ista sekunda: sufiks -2');
-is_deeply([ map { $_->{name} } @{ $s2->{parts} } ], [qw(1 2)], 'radio: delovi 1 i 2');
-is(scalar @{ $ses->list }, 2, 'lista sesija');
-is($ses->get('../etc'), undef, 'los id se odbija');
+is($s2->{id}, "$s->{id}-2", 'same second: suffix -2');
+is_deeply([ map { $_->{name} } @{ $s2->{parts} } ], [qw(1 2)], 'radio: parts 1 and 2');
+is(scalar @{ $ses->list }, 2, 'session list');
+is($ses->get('../etc'), undef, 'a bad id is refused');
 
 my $p = $ses->next_part($s, 'B');
-is($p->{name}, 'C', 'posle B ide C');
-ok(!$ses->ensure_part($s, 'A/B'), 'neispravno ime dela');
+is($p->{name}, 'C', 'C comes after B');
+ok(!$ses->ensure_part($s, 'A/B'), 'an invalid part name');
 my ($path, $name) = $ses->new_take_path($s, $ses->part($s, 'A'));
-is($name, 'A-1', 'prvi snimak strane A');
+is($name, 'A-1', 'the first take of side A');
 open(my $fh, '>', $path) or die; close $fh;
 (undef, $name) = $ses->new_take_path($s, $ses->part($s, 'A'));
-is($name, 'A-2', 'drugi snimak strane A');
+is($name, 'A-2', 'the second take of side A');
 
 # ---------- State ----------
 my (@sent, $now, %player);
@@ -40,60 +40,60 @@ my $st = Plugins::AudioIn::State->new(
 );
 
 my ($ok, $e) = $st->open_input;
-is($e->{error}, 'helper', 'bez pomocnika nema otvaranja');
+is($e->{error}, 'helper', 'no helper, no opening');
 $st->on_event({ ev => 'ready' });
 ($ok) = $st->open_input;
-ok($ok, 'otvaranje poslato');
-is($sent[-1]{src}, 'file', 'komanda: fajl izvor');
+ok($ok, 'open sent');
+is($sent[-1]{src}, 'file', 'command: file source');
 $st->on_event({ ev => 'opened', rate => 48000, src => 'file', epoch => 1, head => 0 });
-ok($st->snapshot->{input}{open}, 'ulaz otvoren');
+ok($st->snapshot->{input}{open}, 'input open');
 
-# slusanje: citac koji se javi posle Slusaj pripada plejeru
+# listening: a reader that shows up after Listen belongs to the player
 $st->listen_started('aa:bb');
 $st->on_event({ ev => 'client', n => 1, start => 480000, epoch => 1 });
 $player{'aa:bb'} = [ 'audioin://live?delay=3', 2.5 ];
-is($st->player_frame('aa:bb'), 480000 + 120000, 'pozicija plejera = start + odsvirano');
+is($st->player_frame('aa:bb'), 480000 + 120000, 'player position = start + played');
 
-# snimanje bez sesije pravi novu
+# recording without a session creates a new one
 @sent = ();
 ($ok, $e) = $st->rec_start;
-ok($ok, 'snimanje pocelo') or diag explain $e;
-is($sent[0]{cmd}, 'rec_start', 'komanda rec_start');
-like($sent[0]{path}, qr{/\.sessions/\d{8}-\d{6}(-\d+)?/A-1\.flac\z}, 'putanja snimka');
-is($sent[0]{preroll}, 5, 'pred-snimanje iz podesavanja');
+ok($ok, 'recording started') or diag explain $e;
+is($sent[0]{cmd}, 'rec_start', 'command rec_start');
+like($sent[0]{path}, qr{/\.sessions/\d{8}-\d{6}(-\d+)?/A-1\.flac\z}, 'take path');
+is($sent[0]{preroll}, 5, 'pre-recording from the settings');
 my $sid = $st->snapshot->{session}{id};
 ($ok, $e) = $st->rec_start;
-is($e->{error}, 'recording', 'drugo snimanje nije dozvoljeno');
+is($e->{error}, 'recording', 'a second recording is not allowed');
 
 $st->on_event({ ev => 'rec', state => 'rec', id => $sent[0]{id}, preroll => 5 });
 ($ok, undef, my $how) = $st->marker(player => 'aa:bb');
-is($how, 'player', 'marker po plejeru');
-is($sent[-1]{pos}, 600000, 'marker: pozicija plejera');
+is($how, 'player', 'marker by the player');
+is($sent[-1]{pos}, 600000, 'marker: player position');
 ($ok, undef, $how) = $st->marker(player => 'cc:dd');
-is($how, 'reaction', 'marker bez plejera: reakcija');
-is($sent[-1]{back}, 0.5, 'marker: unazad 0.5 s');
+is($how, 'reaction', 'marker without a player: reaction');
+is($sent[-1]{back}, 0.5, 'marker: 0.5 s back');
 
-# kraj snimka upisuje take u sesiju
+# the end of the take writes it into the session
 $st->on_event({ ev => 'rec', state => 'stopped', id => $sent[0]{id}, ok => 1, frames => 96000 });
-ok(!$st->snapshot->{rec}, 'snimanje zavrseno');
+ok(!$st->snapshot->{rec}, 'recording finished');
 my $sess = $ses->get($sid);
-is(scalar @{ $ses->part($sess, 'A')->{takes} }, 1, 'snimak upisan u stranu A');
+is(scalar @{ $ses->part($sess, 'A')->{takes} }, 1, 'take written into side A');
 
 ($ok, undef, my $next) = $st->next_part;
-is($next, 'B', 'sledeca strana B');
+is($next, 'B', 'the next side is B');
 
-# neaktivnost zatvara ulaz
+# inactivity closes the input
 $st->on_event({ ev => 'client', n => 0 });
 @sent = ();
 $now += 11 * 60;
-ok($st->idle_check, 'posle 10 min neaktivnosti ulaz se zatvara');
-is($sent[0]{cmd}, 'close', 'komanda close');
+ok($st->idle_check, 'after 10 min of inactivity the input closes');
+is($sent[0]{cmd}, 'close', 'command close');
 
-# pomocnik umre usred snimanja
+# the helper dies in the middle of a recording
 $st->on_event({ ev => 'opened', rate => 48000, epoch => 2 });
 $st->rec_start;
 $st->on_event({ ev => 'helper', state => 'down' });
-ok(!$st->snapshot->{rec}, 'snimanje oznaceno kao prekinuto');
-ok(!$st->snapshot->{input}{open}, 'ulaz zatvoren kad pomocnik umre');
+ok(!$st->snapshot->{rec}, 'recording marked as interrupted');
+ok(!$st->snapshot->{input}{open}, 'input closed when the helper dies');
 
 done_testing;

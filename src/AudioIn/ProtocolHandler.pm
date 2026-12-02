@@ -1,17 +1,17 @@
 package Plugins::AudioIn::ProtocolHandler;
 
-# audioin://live: zvuk sa ulaza kao beskonacan stream za plejer.
+# audioin://live: the input sound as an endless stream for the player.
 #
-# Nalaz iz LMS 9.1.1 izvora (Slim/Player/Song.pm open, TranscodingHelper.pm):
-# - Za remote handler Song::open nudi stream modove ['I', 'R']. Pravilo u custom-convert.conf ima samo
-#   sposobnost R, pa LMS ne otvara handler (new se ne poziva) nego pokrece komandu sa $URL$:
-#   `[audioin-tap] $URL$ | [flac] ...`. [audioin-tap] se trazi u Bin/ foldera plugina
-#   (PluginManager dodaje Bin u findbin), a pravila se citaju iz custom-convert.conf plugina.
-# - $SAMPLERATE$/$SAMPLESIZE$/$CHANNELS$ dolaze iz RemoteTrack-a (samplerate, samplesize, channels),
-#   koje getNextTrack popunjava iz trenutnog stanja ulaza.
-# - Tip 'ain' je u custom-types.conf plugina (kategorija audio), pa je stavka pesma, ne lista.
+# Findings from the LMS 9.1.1 source (Slim/Player/Song.pm open, TranscodingHelper.pm):
+# - For a remote handler Song::open offers stream modes ['I', 'R']. The rule in custom-convert.conf has only
+#   capability R, so LMS does not open the handler (new is not called) but runs the command with $URL$:
+#   `[audioin-tap] $URL$ | [flac] ...`. [audioin-tap] is looked up in Bin/ of the plugin folder
+#   (PluginManager adds Bin to findbin), and the rules are read from the plugin's custom-convert.conf.
+# - $SAMPLERATE$/$SAMPLESIZE$/$CHANNELS$ come from the RemoteTrack (samplerate, samplesize, channels),
+#   which getNextTrack fills in from the current input state.
+# - Type 'ain' is in the plugin's custom-types.conf (category audio), so the item is a track, not a list.
 #
-# Plugin daje stanje ulaza: Plugins::AudioIn::ProtocolHandler->set_info(sub -> {rate, title, ...}).
+# The Plugin provides the input state: Plugins::AudioIn::ProtocolHandler->set_info(sub -> {rate, title, ...}).
 
 use strict;
 use warnings;
@@ -25,9 +25,9 @@ use Slim::Utils::Log;
 my $log = logger('plugin.audioin');
 my $INFO = sub { {} };
 
-# Trajanje stavke: LMS (StreamingController::_CheckPaused) ZAUSTAVLJA remote stream nepoznatog trajanja
-# cim se bafer plejera napuni u pauzi (pretpostavlja radio). Sa poznatim trajanjem ostavlja ga
-# pauziranog: cev stoji, audioin-tap stoji na svojoj poziciji u ringu i Play nastavlja (timeshift).
+# Item duration: LMS (StreamingController::_CheckPaused) STOPS a remote stream of unknown duration
+# as soon as the player buffer fills during a pause (it assumes radio). With a known duration it leaves it
+# paused: the pipe stands still, audioin-tap stays at its position in the ring and Play continues (timeshift).
 use constant LIVE_SECS => 24 * 3600;
 
 sub set_info { my ($class, $cb) = @_; $INFO = $cb if ref $cb eq 'CODE'; return }
@@ -37,7 +37,7 @@ sub url_for {
 	my @q;
 	push @q, "delay=$o{delay}" if defined $o{delay};
 	push @q, "pos=$o{pos}" if defined $o{pos};
-	push @q, "t=$o{t}" if defined $o{t};    # samo da svaki Slusaj bude nova stavka (nov start citaca)
+	push @q, "t=$o{t}" if defined $o{t};    # only so that every Listen is a new item (a new reader start)
 	return 'audioin://live' . (@q ? '?' . join('&', @q) : '');
 }
 
@@ -49,7 +49,7 @@ sub canSeek         { 0 }
 sub isAudio         { 1 }
 sub getFormatForURL { 'ain' }
 sub pathFromFileURL { '' }
-sub new             { undef }    # LMS ide preko komande (sposobnost R), nikad direktno
+sub new             { undef }    # LMS goes via the command (capability R), never directly
 
 sub getMetadataFor {
 	my ($class, $client, $url) = @_;
@@ -70,14 +70,14 @@ sub getMetadataFor {
 
 sub getIcon { '/plugins/AudioIn/audioin-icon.png' }
 
-# Pre pokretanja: ulaz mora biti otvoren; RemoteTrack dobija format ulaza.
+# Before the start: the input must be open; the RemoteTrack gets the input format.
 sub getNextTrack {
 	my ($class, $song, $successCb, $errorCb) = @_;
 	my $track = $song->currentTrack;
 	my $url = $track->url;
 	my $i = eval { $INFO->() } || {};
 	unless ($i->{open} && $i->{rate}) {
-		$log->warn("$url: ulaz nije otvoren");
+		$log->warn("$url: the input is not open");
 		return $errorCb->('PLUGIN_AUDIOIN_NOT_OPEN', $url);
 	}
 	my %attr = (CT => 'ain', SECS => LIVE_SECS, RATE => $i->{rate}, SAMPLESIZE => 24, CHANNELS => 2, ENDIAN => 0,

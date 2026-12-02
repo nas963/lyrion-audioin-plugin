@@ -1,14 +1,14 @@
 package Plugins::AudioIn::State;
 
-# Stanje plugina i pravila (cist Perl, testira se bez LMS-a): ulaz, slusanje po plejerima, merac,
-# snimanje u sesije, markeri sa kompenzacijom kasnjenja. Plugin.pm je samo LMS sloj.
+# Plugin state and rules (pure Perl, tested without LMS): input, listening per player, meter,
+# recording into sessions, markers with latency compensation. Plugin.pm is only the LMS layer.
 #
-# new(send => sub(\%cmd) -> 1|0          komanda pomocnom procesu
-#     pref => sub($ime) -> vrednost
+# new(send => sub(\%cmd) -> 1|0          command to the helper process
+#     pref => sub($name) -> value
 #     sessions => Plugins::AudioIn::Sessions
-#     player_pos => sub($player_id) -> ($url, $elapsed_s) | ()   sta plejer svira i koliko je odsvirao
-#     on_take => sub($session_id, $take_name, $ok)  posle zavrsenog snimka (analiza)
-#     now => sub, log => sub($nivo, $poruka), on_change => sub)
+#     player_pos => sub($player_id) -> ($url, $elapsed_s) | ()   what the player plays and how much it has played
+#     on_take => sub($session_id, $take_name, $ok)  after a finished take (analysis)
+#     now => sub, log => sub($level, $message), on_change => sub)
 
 use strict;
 use warnings;
@@ -18,12 +18,12 @@ use Time::HiRes ();
 
 use Plugins::AudioIn::Sessions;
 
-use constant METER_FRESH   => 1;     # s, merac stariji od ovoga se ne prikazuje
-use constant LISTEN_BIND   => 10;    # s, citac koji se javi u ovom roku posle Slusaj pripada tom plejeru
+use constant METER_FRESH   => 1;     # s, a meter older than this is not shown
+use constant LISTEN_BIND   => 10;    # s, a reader that shows up within this time after Listen belongs to that player
 
 sub new {
 	my ($class, %o) = @_;
-	for (qw(send pref sessions)) { die "State: $_ je obavezan\n" unless $o{$_} }
+	for (qw(send pref sessions)) { die "State: $_ is required\n" unless $o{$_} }
 	return bless {
 		%o,
 		now       => $o{now} || \&Time::HiRes::time,
@@ -32,13 +32,13 @@ sub new {
 		meter     => undef,
 		rec       => undef,     # { state, session, part, name, path, frames, markers, ... }
 		listeners => {},        # player_id => { start, epoch, rate, t }
-		pending   => [],        # [ { player, t } ] Slusaj ceka svog citaca
-		session   => undef,     # id izabrane sesije
-		part      => undef,     # ime izabranog dela
-		activity  => 0,         # poslednja aktivnost (za zatvaranje ulaza posle neaktivnosti)
+		pending   => [],        # [ { player, t } ] Listen waits for its reader
+		session   => undef,     # id of the chosen session
+		part      => undef,     # name of the chosen part
+		activity  => 0,         # last activity (for closing the input after inactivity)
 		clients   => 0,
 		last_err  => undef,
-		events    => [],        # poslednjih nekoliko vaznih dogadjaja (xrun, greske) za stranicu
+		events    => [],        # the last few important events (xrun, errors) for the page
 	}, $class;
 }
 
@@ -56,7 +56,7 @@ sub _note {
 
 sub touch { my ($self) = @_; $self->{activity} = $self->{now}->(); return }
 
-# ---------- ulaz ----------
+# ---------- input ----------
 
 sub open_cmd {
 	my ($self) = @_;
@@ -92,7 +92,7 @@ sub close_input {
 	return (1, undef);
 }
 
-# Ulaz moze da se zatvori: niko ne slusa, ne snima se, merac miruje, proteklo idleClose minuta.
+# The input can close: nobody listens, nothing is recorded, the meter is idle, idleClose minutes have passed.
 sub idle_check {
 	my ($self) = @_;
 	return 0 unless $self->{input}{open};
@@ -100,14 +100,14 @@ sub idle_check {
 	my $min = $self->_pref('idleClose') // 10;
 	return 0 unless $min > 0;
 	return 0 if $self->{now}->() - $self->{activity} < $min * 60;
-	$self->_log(info => "ulaz se zatvara posle $min min neaktivnosti");
+	$self->_log(info => "the input closes after $min min of inactivity");
 	$self->close_input;
 	return 1;
 }
 
-# ---------- slusanje ----------
+# ---------- listening ----------
 
-# Plejer trazi slusanje: Plugin pusta URL; ovde se pamti da sledeci citac pripada tom plejeru.
+# A player asks to listen: the Plugin plays the URL; here we remember that the next reader belongs to that player.
 sub listen_started {
 	my ($self, $player) = @_;
 	$self->touch;
@@ -115,7 +115,7 @@ sub listen_started {
 	return;
 }
 
-# Pozicija (frejm u ringu) koju plejer trenutno pusta, ako slusa ulaz.
+# The position (frame in the ring) the player is playing right now, if it listens to the input.
 sub player_frame {
 	my ($self, $player) = @_;
 	return undef unless defined $player && $self->{player_pos};
@@ -126,7 +126,7 @@ sub player_frame {
 	return $l->{start} + int($el * $l->{rate});
 }
 
-# ---------- merac ----------
+# ---------- meter ----------
 
 sub meter_on {
 	my ($self) = @_;
@@ -136,7 +136,7 @@ sub meter_on {
 	return $m && $self->{now}->() - $m->{at} <= METER_FRESH ? $m : undef;
 }
 
-# ---------- sesije i snimanje ----------
+# ---------- sessions and recording ----------
 
 sub current_session {
 	my ($self) = @_;
@@ -216,7 +216,7 @@ sub _rec_cmd {
 	return (1, undef);
 }
 
-# Stop + izbor sledeceg dela (strana A -> B).
+# Stop + choice of the next part (side A -> B).
 sub next_part {
 	my ($self) = @_;
 	my $s = $self->current_session or return (0, { error => 'no_session' });
@@ -229,8 +229,8 @@ sub next_part {
 	return (1, undef, $p->{name});
 }
 
-# Marker: mesto koje korisnik CUJE. Ako slusa preko ovog plejera -> pozicija plejera;
-# inace trenutni ulaz minus vreme reakcije.
+# Marker: the place the user HEARS. If they listen via this player -> the player position;
+# otherwise the current input minus the reaction time.
 sub marker {
 	my ($self, %o) = @_;
 	return (0, { error => 'not_recording' }) unless $self->{rec} && $self->{rec}{state} =~ /^(rec|starting)\z/;
@@ -242,7 +242,7 @@ sub marker {
 	return (1, undef, defined $pos ? 'player' : 'reaction');
 }
 
-# ---------- dogadjaji pomocnog procesa ----------
+# ---------- helper process events ----------
 
 sub on_event {
 	my ($self, $ev) = @_;
@@ -288,7 +288,7 @@ sub on_event {
 	}
 	elsif ($t eq 'meter') {
 		$self->{meter} = { at => $self->{now}->(), pk => $ev->{pk}, rms => $ev->{rms}, clip => $ev->{clip} };
-		return;    # cesto: bez on_change
+		return;    # frequent: no on_change
 	}
 	elsif ($t eq 'client') {
 		$self->{clients} = $ev->{n} // 0;
@@ -343,12 +343,12 @@ sub _finish_take {
 			rate => $self->{input}{rate});
 	}
 	eval { $self->{on_take}->($r->{session}, $r->{name}, $ok) if $self->{on_take} && $s; 1 }
-		or $self->_log(warn => "posle snimka: $@");
+		or $self->_log(warn => "after the take: $@");
 	$self->_note(kind => $ok ? 'take' : 'error', take => $r->{id}, err => $ok ? undef : ($why || 'rec_failed'));
 	return;
 }
 
-# ---------- stanje za stranicu ----------
+# ---------- state for the page ----------
 
 sub snapshot {
 	my ($self) = @_;

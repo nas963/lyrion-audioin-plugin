@@ -4,7 +4,7 @@ use Test::More;
 use lib 't/lib';
 use LMSBoot;
 
-# Svi moduli plugina se ucitavaju u LMS okruzenju (Slim::* putanje).
+# All plugin modules load in the LMS environment (Slim::* paths).
 my @mods = map { "lib/Plugins/AudioIn/$_.pm" } qw(Ring Pcm Peaks Paths Tools Jobs Config Sessions State Analyze Naming Export Editor Devices Settings Metadata Library Menu MaterialBridge
 	Capture CaptureClient ProtocolHandler Web Plugin);
 for my $f (@mods) {

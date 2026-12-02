@@ -1,10 +1,10 @@
 package Plugins::AudioIn::Menu;
 
-# Cvor "Audio ulaz" u My Music (aplikacije i Material): slusanje, snimanje, marker, pauza, stop,
-# sledeca strana. Stavke zavise od stanja (State snapshot). feed() i node() su cisti (bez Slim::*),
-# pa se testiraju bez LMS-a; LMS se dodiruje tek u default_run() (audioin CLI preko executeRequest).
-# Komande idu sa klijentom iz kog je meni otvoren: Slusaj pusta na tom plejeru, a marker se racuna
-# po onome sto taj plejer svira.
+# The "Audio input" node in My Music (apps and Material): listening, recording, marker, pause, stop,
+# next side. The items depend on the state (State snapshot). feed() and node() are pure (no Slim::*),
+# so they are tested without LMS; LMS is touched only in default_run() (audioin CLI via executeRequest).
+# Commands go with the client the menu was opened from: Listen plays on that player, and the marker is computed
+# from what that player plays.
 
 use strict;
 use warnings;
@@ -49,7 +49,7 @@ sub _mmss {
 	return $h ? sprintf('%d:%02d:%02d', $h, $m, $s % 60) : sprintf('%d:%02d', $m, $s % 60);
 }
 
-# Stavka-link: izvrsi komandu i odgovori jednom tekstualnom stavkom (uz "nextWindow: refresh" za Jive).
+# Link item: runs the command and answers with one text item (with "nextWindow: refresh" for Jive).
 sub _action {
 	my ($o, $name, $cmd, $ok_token) = @_;
 	return {
@@ -81,18 +81,18 @@ sub feed {
 		return $cb->({ name => _tr(\%o, 'PLUGIN_AUDIOIN'), items => [ { name => _tr(\%o, 'PLUGIN_AUDIOIN_ERR_HELPER'), type => 'text' } ] });
 	}
 
-	# stanje ulaza
+	# input state
 	my $state = $in->{open}
 		? _tr(\%o, 'PLUGIN_AUDIOIN_UI_INPUT') . ': 24 bit / ' . (($in->{rate} || 0) / 1000) . ' kHz'
 			. ($snap->{listeners} ? ' · ' . _tr(\%o, 'PLUGIN_AUDIOIN_UI_LISTENERS') . ": $snap->{listeners}" : '')
 		: _tr(\%o, 'PLUGIN_AUDIOIN_UI_CLOSED');
 	push @items, { name => $state, type => 'text' };
 
-	# slusanje
+	# listening
 	push @items, _action(\%o, _tr(\%o, $snap->{listeners} ? 'PLUGIN_AUDIOIN_UI_LIVE' : 'PLUGIN_AUDIOIN_UI_LISTEN'),
 		[ 'audioin', 'listen' ], 'PLUGIN_AUDIOIN_MENU_LISTENING');
 
-	# snimanje
+	# recording
 	my $album = $ses && $ses->{meta} ? join(' – ', grep { defined && length } @{ $ses->{meta} }{qw(artist album)}) : '';
 	if ($rec) {
 		my $paused = ($rec->{state} // '') eq 'paused';

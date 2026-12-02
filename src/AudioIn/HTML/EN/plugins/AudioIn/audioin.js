@@ -51,7 +51,7 @@
     return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
   }
 
-  // ---------- merac ----------
+  // ---------- meter ----------
   function pct(db) {
     if (db === null || db === undefined) return 0;
     return Math.max(0, Math.min(100, (db + 60) / 60 * 100));
@@ -84,7 +84,7 @@
     }, function () { meterTimer = setTimeout(meterLoop, 1000); });
   }
 
-  // ---------- stanje ----------
+  // ---------- state ----------
   function render() {
     var s = state || {}, inp = s.input || {}, rec = s.rec, ses = s.session;
     var open = !!inp.open;
@@ -104,7 +104,7 @@
     $('ls-info').textContent = lags.length ? lags.map(function (l) { return '−' + fmtTime(l) + ' ' + t('UI_BEHIND'); }).join(', ') : '';
     $('b-live').disabled = !open;
 
-    // snimanje
+    // recording
     var recState = rec ? rec.state : null;
     $('b-rec').disabled = !!rec || !s.helper;
     $('b-pause').disabled = !rec || recState === 'stopping';
@@ -126,7 +126,7 @@
     renderCover(ses);
     renderExports(ses);
 
-    // delovi
+    // parts
     var sel = $('part'), cur = s.part;
     var names = ses ? ses.parts.map(function (p) { return p.name; }) : ['A'];
     if (cur && names.indexOf(cur) < 0) names.push(cur);
@@ -135,7 +135,7 @@
     sel.disabled = !!rec;
     $('b-next').disabled = !ses;
 
-    // sesija: forma (ne dira polje koje korisnik menja)
+    // session: form (does not touch a field the user is editing)
     if (ses && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
       var m = ses.meta || {};
       $('s-type').value = ses.type || 'vinyl';
@@ -145,7 +145,7 @@
     }
     var parts = $('parts');
     var key = JSON.stringify(ses ? ses.parts : null);
-    if (key === partsKey) return;    // crta se samo kad se promeni (dugmad ne trepere)
+    if (key === partsKey) return;    // drawn only when it changes (the buttons do not flicker)
     partsKey = key;
     parts.innerHTML = '';
     if (ses) ses.parts.forEach(function (p) {
@@ -222,7 +222,7 @@
     });
   }
 
-  // ---------- dugmad ----------
+  // ---------- buttons ----------
   $('b-open').onclick = function () { cmd(['open']); };
   $('b-close').onclick = function () { cmd(['close']); };
   $('b-listen').onclick = function () { cmd(['listen'], true); };
@@ -284,7 +284,7 @@
         partsKey = null;
         refresh(); loadSessions();
         if (ed && ed.sid === sid) openEditor(sid, ed.take);
-        setTimeout(refresh, 3000);    // omot stize posle
+        setTimeout(refresh, 3000);    // the cover arrives later
       });
     };
     if (state && state.session) return go(state.session.id);
@@ -293,7 +293,7 @@
 
   $('b-mb').onclick = mbSearch;
 
-  // Izvozi albuma: premestanje poslednjeg izvoza u izabrani folder biblioteke.
+  // Album exports: moving the last export into the chosen library folder.
   var exportsKey = null;
   function renderExports(ses) {
     var box = $('exports');
@@ -331,9 +331,9 @@
     img.hidden = false;
   }
 
-  // ---------- editor pesama ----------
+  // ---------- track editor ----------
   var ed = null;    // { sid, take, data, tracks, zoom, cursor, sel, drag }
-  var HIT = 6;      // px oko granice za hvatanje
+  var HIT = 6;      // px around a boundary for grabbing
 
   function fmtPrec(s) {
     s = Math.max(0, s || 0);
@@ -362,7 +362,7 @@
   function xOf(f) { return f / ed.data.frames * $('wave').width; }
   function fOf(x) { return Math.max(0, Math.min(ed.data.frames, Math.round(x / $('wave').width * ed.data.frames))); }
 
-  // Granice: [frejm, indeks]; indeks k = pocetak pesme k, k == n = kraj poslednje.
+  // Boundaries: [frame, index]; index k = start of track k, k == n = end of the last one.
   function bounds() {
     var b = ed.tracks.map(function (tr, i) { return [tr.start, i]; });
     b.push([ed.tracks[ed.tracks.length - 1].end, ed.tracks.length]);
@@ -383,7 +383,7 @@
     var pts = ed.data.points || [], n = pts.length, mid = h / 2;
     var scaleW = w / ed.data.frames;
     var X = function (f) { return f * scaleW; };
-    // necuvane pesme zatamnjene
+    // tracks that are not saved are dimmed
     ed.tracks.forEach(function (tr, i) {
       if (i === ed.sel) { c.fillStyle = col('--accent'); c.globalAlpha = 0.10; c.fillRect(X(tr.start), 0, X(tr.end) - X(tr.start), h); }
       if (!tr.keep) { c.fillStyle = col('--fg'); c.globalAlpha = 0.08; c.fillRect(X(tr.start), 0, X(tr.end) - X(tr.start), h); }
@@ -394,13 +394,13 @@
       c.fillStyle = col('--muted'); c.fillRect(x, mid - pk * mid, Math.max(1, w / n), pk * mid * 2);
       c.fillStyle = col('--accent'); c.fillRect(x, mid - rm * mid, Math.max(1, w / n), rm * mid * 2);
     }
-    // markeri iz snimanja
+    // markers from the recording
     (ed.data.markers || []).forEach(function (m) {
       c.fillStyle = m.kind === 'pause' ? col('--warn') : col('--ok');
       c.beginPath(); var mx = X(m.frame); c.moveTo(mx - 5, 0); c.lineTo(mx + 5, 0); c.lineTo(mx, 8); c.fill();
     });
     (ed.data.xruns || []).forEach(function (f) { c.fillStyle = col('--rec'); c.fillRect(X(f) - 1, h - 8, 2, 8); });
-    // granice
+    // boundaries
     bounds().forEach(function (b) {
       var est = b[1] < ed.tracks.length && ed.tracks[b[1]].from === 'estimate';
       c.strokeStyle = est ? col('--warn') : col('--rec'); c.lineWidth = 2;

@@ -1,9 +1,9 @@
 package Plugins::AudioIn::Editor;
 
-# Pesme u snimku: analiza (predlog granica), cuvanje izmena iz editora, pregled talasnog oblika.
-# Cist Perl, radi nad Sessions (session.json + <take>.peaks/.json pored snimka).
+# Tracks in a recording: analysis (suggested boundaries), saving edits from the editor, waveform overview.
+# Pure Perl, works over Sessions (session.json + <take>.peaks/.json next to the recording).
 #
-# new(sessions => $Sessions, opt => sub -> {Analyze opcije})
+# new(sessions => $Sessions, opt => sub -> {Analyze options})
 
 use strict;
 use warnings;
@@ -15,11 +15,11 @@ use Plugins::AudioIn::Peaks;
 
 sub new {
 	my ($class, %o) = @_;
-	die "Editor: sessions je obavezan\n" unless $o{sessions};
+	die "Editor: sessions is required\n" unless $o{sessions};
 	return bless { %o }, $class;
 }
 
-# ($session, $part, $take) | () za id sesije i ime snimka (A-1).
+# ($session, $part, $take) | () for a session id and a take name (A-1).
 sub find_take {
 	my ($self, $sid, $name) = @_;
 	my $s = $self->{sessions}->get($sid) or return ();
@@ -48,8 +48,8 @@ sub read_peaks {
 }
 
 # analyze($sid, $take, durations => [..]) -> (ok, err, $tracks)
-# Postojeci naslovi i stikle se zadrzavaju po redosledu pesama. Ako deo ima pesme sa MusicBrainz-a
-# (mb_tracks), njihova trajanja vode granice, a naslovi popunjavaju prazna mesta (mb_force: prepisuju sve).
+# Existing titles and checkmarks are kept in track order. If the part has tracks from MusicBrainz
+# (mb_tracks), their durations drive the boundaries, and the titles fill the empty places (mb_force: overwrite all).
 sub analyze {
 	my ($self, $sid, $name, %o) = @_;
 	my ($s, $p, $t) = $self->find_take($sid, $name) or return (0, { error => 'no_take' });
@@ -79,8 +79,8 @@ sub analyze {
 	return (1, undef, \@new);
 }
 
-# apply_release($sid, $release) -> (ok, err, { parts => { A => broj_pesama }, analyzed => [take...] })
-# Metapodaci albuma u sesiju, pesme po delovima (mb_tracks), pa ponovna analiza snimljenih delova.
+# apply_release($sid, $release) -> (ok, err, { parts => { A => track_count }, analyzed => [take...] })
+# Album metadata into the session, tracks by part (mb_tracks), then a new analysis of the recorded parts.
 sub apply_release {
 	my ($self, $sid, $rel) = @_;
 	my $s = $self->{sessions}->get($sid) or return (0, { error => 'no_session' });
@@ -94,7 +94,7 @@ sub apply_release {
 	$m->{mb_MUSICBRAINZ_ALBUMID} = $rel->{id};
 	$m->{mb_MUSICBRAINZ_RELEASEGROUPID} = $rel->{release_group_id} if $rel->{release_group_id};
 
-	# delovi koje izdanje ima (strane) se dodaju ako ih jos nema
+	# parts the release has (sides) are added if they do not exist yet
 	my $sides = Plugins::AudioIn::Metadata::sides($rel);
 	$self->{sessions}->ensure_part($s, $_->{name}) for grep { defined $_->{name} } @$sides;
 
@@ -108,7 +108,7 @@ sub apply_release {
 		}
 		push @parts, { name => $p->{name}, seconds => $secs, has_take => $tk ? 1 : 0 };
 	}
-	# bez oznaka strana raspodela po trajanju ima smisla samo za snimljene delove
+	# without side labels, a split by duration makes sense only for recorded parts
 	my $lettered = @$sides && defined $sides->[0]{name};
 	my $asg = Plugins::AudioIn::Metadata::assign($rel, [ grep { $lettered || $_->{has_take} } @parts ]);
 	my %count;
@@ -125,14 +125,14 @@ sub apply_release {
 		for my $tk (grep { $_->{ok} } @{ $p->{takes} || [] }) {
 			my ($ok) = $self->analyze($sid, $tk->{name}, mb_force => 1);
 			push @done, $tk->{name} if $ok;
-			last;    # pesme sa izdanja idu na prvi ispravan snimak dela
+			last;    # tracks from the release go to the first valid take of the part
 		}
 	}
 	return (1, undef, { parts => \%count, analyzed => \@done });
 }
 
 # set_tracks($sid, $take, [ {start, end, title, keep} ]) -> (ok, err)
-# Granice moraju biti rastuce i u okviru snimka; pesme se nastavljaju (end = start sledece) ili ne.
+# Boundaries must be increasing and within the take; tracks are continuous (end = start of the next) or not.
 sub set_tracks {
 	my ($self, $sid, $name, $tracks) = @_;
 	my ($s, $p, $t) = $self->find_take($sid, $name) or return (0, { error => 'no_take' });
@@ -155,7 +155,7 @@ sub set_tracks {
 	return (1, undef);
 }
 
-# Pregled za crtanje: $points tacaka, svaka [vrh 0..1, rms 0..1] (max kroz grupu prozora).
+# Overview for drawing: $points points, each [peak 0..1, rms 0..1] (max over a group of windows).
 sub overview {
 	my ($self, $sid, $name, $points) = @_;
 	my ($s, $p, $t) = $self->find_take($sid, $name) or return (undef, { error => 'no_take' });

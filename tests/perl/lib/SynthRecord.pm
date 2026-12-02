@@ -1,23 +1,23 @@
 package SynthRecord;
 
-# Sinteticka "strana ploce" za testove analize: uvodni zleb, pesme (ton sa ovojnicom), pauze sa sumom
-# povrsine i klikovima, tih prolaz unutar pesme (ne sme da se sece), izlazni zleb.
-# make(rate => 8000, seed => 1) -> { pcm => stereo S24_3LE, rate, frames, tracks => [[start, end] u frejmovima] }
-# Granice u "tracks" su pocetak i kraj zvuka svake pesme (bez lead/tail).
+# A synthetic "record side" for analysis tests: lead-in groove, tracks (a tone with an envelope), pauses with surface
+# noise and clicks, a quiet passage inside a track (must not be cut), lead-out groove.
+# make(rate => 8000, seed => 1) -> { pcm => stereo S24_3LE, rate, frames, tracks => [[start, end] in frames] }
+# The boundaries in "tracks" are the start and end of the sound of each track (without lead/tail).
 
 use strict;
 use warnings;
 
 use Plugins::AudioIn::Pcm;
 
-# opis: [vrsta, sekunde, (za pesmu) ima_tih_prolaz]
+# description: [kind, seconds, (for a track) has_quiet_passage]
 our @LAYOUT = (
 	[ lead => 2 ],
 	[ song => 20 ],
 	[ gap  => 2 ],
 	[ song => 15 ],
 	[ gap  => 1.5 ],
-	[ song => 18, 1 ],    # tih prolaz od 0.6 s na sredini (ispod -40 dBFS, iznad suma)
+	[ song => 18, 1 ],    # a quiet passage of 0.6 s in the middle (below -40 dBFS, above the noise)
 	[ gap  => 3 ],
 	[ song => 10 ],
 	[ out  => 4 ],
@@ -27,7 +27,7 @@ sub make {
 	my (%o) = @_;
 	my $rate = $o{rate} || 8000;
 	srand($o{seed} // 1);
-	my $noise = 10 ** (-58 / 20) * 0x7FFFFF;    # sum povrsine ~ -58 dBFS
+	my $noise = 10 ** (-58 / 20) * 0x7FFFFF;    # surface noise ~ -58 dBFS
 	my $amp   = 10 ** (-12 / 20) * 0x7FFFFF;
 	my @v;
 	my @tracks;
@@ -47,7 +47,7 @@ sub make {
 				$s += $amp * $env * sin(2 * 3.14159265 * 440 * $i / $rate) * (0.6 + 0.4 * sin($i / $rate));
 			}
 			elsif ($i % $click_every == 100) {
-				$s = 0x500000;    # klik od jednog uzorka
+				$s = 0x500000;    # a click of one sample
 			}
 			$s = int($s);
 			push @v, $s, -$s;

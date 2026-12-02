@@ -1,8 +1,8 @@
 /**
- * AudioIn: stavka "Audio In" na Material Skin pocetnoj strani.
- * Ucitava je custom.js koji postavlja plugin AudioIn. Klik otvara stranicu plugina u
- * Material-ovom iframe dijalogu (isti put kao Extras stavke: dlg.open "iframe").
- * Sve je u jednoj funkciji, da ne dira globalne nazive drugih skripti.
+ * AudioIn: the "Audio In" item on the Material Skin home page.
+ * Loaded by the custom.js that the AudioIn plugin sets up. A click opens the plugin page in
+ * Material's iframe dialog (same path as Extras items: dlg.open "iframe").
+ * Everything is in one function, so it does not touch global names of other scripts.
  */
 (function () {
     'use strict';
@@ -28,7 +28,7 @@
         return TOP_ID_PREFIX + "audioin";
     }
 
-    // Material otvara "extra" stavke u iframe dijalogu: bus.$emit("dlg.open", "iframe", url + "player=<id>", naslov, ...)
+    // Material opens "extra" items in an iframe dialog: bus.$emit("dlg.open", "iframe", url + "player=<id>", title, ...)
     function topItem() {
         return { id: itemId(), title: AUDIOIN_TITLE, icon: "graphic_eq", type: "extra", url: AUDIOIN_PAGE + "?", weight: 97 };
     }
@@ -43,7 +43,7 @@
         }
     }
 
-    // Nasa stavka se ne snima u korisnikov spisak pocetne strane.
+    // Our item is not saved into the user's home page list.
     function patchView(view) {
         if (view.audioinPatched) {
             return;
@@ -76,7 +76,7 @@
         return undefined;
     }
 
-    // Za ostale skripte i konzolu: otvara stranicu direktno.
+    // For other scripts and the console: opens the page directly.
     window.audioinOpen = function () {
         bus.$emit("dlg.open", "iframe", AUDIOIN_PAGE, AUDIOIN_TITLE);
     };

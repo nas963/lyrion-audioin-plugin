@@ -63,7 +63,7 @@ table.tracks tr.sel td { background: color-mix(in srgb, var(--accent) 12%, trans
 .mb-list .mb-sub { color: var(--muted); font-size: .85rem; }
 .mb-list .hit { font-weight: 600; }
 
-/* izbor foldera biblioteke (folderpick.js) */
+/* library folder choice (folderpick.js) */
 dialog.fp-dialog { width: min(640px, 94vw); background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; }
 dialog.fp-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .fp-form h3 { margin-top: 0; }

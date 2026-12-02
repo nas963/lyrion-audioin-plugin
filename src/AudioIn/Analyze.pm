@@ -1,27 +1,27 @@
 package Plugins::AudioIn::Analyze;
 
-# Predlog granica pesama u snimku iz .peaks zapisa (Peaks.pm: prozori od 10 ms). Cist Perl.
+# Suggested track boundaries in a recording from the .peaks records (Peaks.pm: 10 ms windows). Pure Perl.
 #
 # analyze(peaks => [[maxL, maxR, rms], ...], rate => 96000, window_ms => 10,
-#         markers => [ { frame, kind } ],          rucni markeri iz snimanja (user / pause)
-#         durations => [ s1, s2, ... ],            ocekivana trajanja pesama (metapodaci), opciono
+#         markers => [ { frame, kind } ],          manual markers from the recording (user / pause)
+#         durations => [ s1, s2, ... ],            expected track durations (metadata), optional
 #         opt => { gap_s => 1.0, above_floor_db => 6, max_thr_db => -45, lead_s => 0.5, tail_s => 1.5,
 #                  snap_s => 8, place => 'before'|'middle' })
-# -> { floor_db, thr_db, music => [start, end] (frejmovi), gaps => [[from, to], ...],
+# -> { floor_db, thr_db, music => [start, end] (frames), gaps => [[from, to], ...],
 #      tracks => [ { start, end, from => 'silence'|'user'|'pause'|'estimate'|'edge' } ] }
 #
-# Pravila:
-# 1. Pod suma = 10. percentil RMS-a (zaglavljen ka tisini: uvodni zleb, pauze izmedju pesama).
-#    Prag tisine = pod + above_floor_db, ali najvise max_thr_db.
-# 2. RMS prozora prolazi kroz medijan od 50 ms (klikovi od nekoliko ms ne prekidaju tisinu).
-# 3. Pauza = neprekidno ispod praga >= gap_s, izmedju pocetka i kraja muzike.
-# 4. Granica u pauzi: lead_s pre pocetka sledece pesme ('before') ili sredina pauze ('middle').
-# 5. Prva pesma pocinje lead_s pre pocetka muzike, poslednja se zavrsava tail_s posle kraja.
-# 6. Rucni marker se pomera na granicu najblize pauze u krugu snap_s; inace ostaje gde je.
-#    Pauze bez markera su takodje granice (korisnik ih brise u editoru).
-# 7. Sa ocekivanim trajanjima: od kandidata (pauze i markeri) bira se tacno N-1 granica koje
-#    najbolje odgovaraju trajanjima (dinamicko programiranje); fali li kandidat, granica se
-#    procenjuje iz trajanja ('estimate').
+# Rules:
+# 1. Noise floor = 10th percentile of the RMS (skewed toward silence: lead-in groove, pauses between tracks).
+#    Silence threshold = floor + above_floor_db, but at most max_thr_db.
+# 2. The window RMS goes through a 50 ms median (clicks of a few ms do not break the silence).
+# 3. Pause = continuously below the threshold >= gap_s, between the start and the end of the music.
+# 4. Boundary in a pause: lead_s before the start of the next track ('before') or the middle of the pause ('middle').
+# 5. The first track starts lead_s before the start of the music, the last ends tail_s after the end.
+# 6. A manual marker moves to the boundary of the nearest pause within snap_s; otherwise it stays where it is.
+#    Pauses without markers are boundaries too (the user deletes them in the editor).
+# 7. With expected durations: from the candidates (pauses and markers) exactly N-1 boundaries are chosen that
+#    best fit the durations (dynamic programming); if a candidate is missing, the boundary is
+#    estimated from the durations ('estimate').
 
 use strict;
 use warnings;
@@ -39,14 +39,14 @@ sub analyze {
 	my $rate = $a{rate} || 48000;
 	my $wms = $a{window_ms} || 10;
 	my %o = (%DEFAULTS, %{ $a{opt} || {} });
-	my $wf = $rate * $wms / 1000;                 # frejmova po prozoru
+	my $wf = $rate * $wms / 1000;                 # frames per window
 	my $total = $a{frames} // int(@$pk * $wf);
 	my $n = @$pk;
 	return { floor_db => undef, thr_db => undef, music => [ 0, $total ], gaps => [], tracks => [ { start => 0, end => $total, from => 'edge' } ] }
 		unless $n;
 
-	# RMS (dB) po prozoru, pa medijan kroz 5 prozora: klik od nekoliko ms podigne jedan prozor i
-	# medijan ga ignorise (prosek bi ga razvukao na 50 ms iznad praga).
+	# RMS (dB) per window, then a median over 5 windows: a click of a few ms raises one window and
+	# the median ignores it (an average would smear it over 50 ms above the threshold).
 	my @db = map { _db($_->[2]) } @$pk;
 	my $k = int(50 / $wms) || 1;
 	my $h = int($k / 2);
@@ -64,7 +64,7 @@ sub analyze {
 	$thr = $o{max_thr_db} if $thr > $o{max_thr_db};
 	$thr = $o{min_thr_db} if $thr < $o{min_thr_db};
 
-	# pocetak i kraj muzike: prvi/poslednji niz iznad praga duzi od music_min_s
+	# start and end of the music: the first/last run above the threshold longer than music_min_s
 	my $need = int($o{music_min_s} * 1000 / $wms) || 1;
 	my ($m0, $m1);
 	my $run = 0;
@@ -82,7 +82,7 @@ sub analyze {
 			tracks => [ { start => 0, end => $total, from => 'edge' } ] };
 	}
 
-	# pauze izmedju m0 i m1
+	# pauses between m0 and m1
 	my $gapw = int($o{gap_s} * 1000 / $wms) || 1;
 	my @gaps;
 	my $g0;
@@ -108,8 +108,8 @@ sub analyze {
 	my $end = $f->($m1) + int($o{tail_s} * $rate);
 	$end = $total if $end > $total;
 
-	# kandidati: pauze (sa granicom) i rucni markeri (pomereni na pauzu u krugu snap_s)
-	my %cand;    # frejm -> izvor
+	# candidates: pauses (with a boundary) and manual markers (moved to a pause within snap_s)
+	my %cand;    # frame -> source
 	$cand{ $boundary->($_) } = 'silence' for @gapf;
 	my $snap = int($o{snap_s} * $rate);
 	for my $m (@{ $a{markers} || [] }) {
@@ -134,7 +134,7 @@ sub analyze {
 		@bounds = map { [ $_, $cand{$_} ] } @cands;
 	}
 
-	# from = odakle je granica na POCETKU pesme (prva pesma: edge)
+	# from = where the boundary at the START of the track comes from (first track: edge)
 	my @starts = ([ $start, q(edge) ], @bounds);
 	my @tracks;
 	for my $i (0 .. $#starts) {
@@ -146,31 +146,31 @@ sub analyze {
 
 sub _r { return defined $_[0] ? sprintf('%.1f', $_[0]) + 0 : undef }
 
-# Bira N-1 granica (N = broj trajanja) iz kandidata tako da zbir kvadrata odstupanja duzina pesama od
-# ocekivanih bude najmanji. Kandidat moze i da se preskoci; ako ih ima manje nego granica, ili je
-# najbolje resenje losije od procene, granica je procena (kumulativno trajanje, 'estimate').
+# Chooses N-1 boundaries (N = number of durations) from the candidates so that the sum of squared deviations of track lengths from
+# the expected ones is the smallest. A candidate can also be skipped; if there are fewer of them than boundaries, or
+# the best solution is worse than the estimate, the boundary is the estimate (cumulative duration, 'estimate').
 sub _fit_durations {
 	my ($dur, $cands, $kind, $start, $end, $rate) = @_;
 	my $n = @$dur;
-	# skaliranje: snimak moze biti malo brzi/sporiji (gramofon), ocekivane duzine se skaliraju na ukupnu
+	# scaling: a recording can be a little faster/slower (turntable), expected lengths are scaled to the total
 	my $exp = 0;
 	$exp += $_ for @$dur;
 	my $scale = $exp > 0 ? ($end - $start) / $exp : 1;
-	$scale = 1 if $scale < 0.8 || $scale > 1.25;    # mnogo razlicito: ne skalirati (fale/viska pesama)
+	$scale = 1 if $scale < 0.8 || $scale > 1.25;    # very different: do not scale (missing/extra tracks)
 	my @d = map { $_ * $scale } @$dur;
 	my @cum = ($start);
 	push @cum, $cum[-1] + $_ for @d;
 
-	# kandidat po granici: za granicu j (1..n-1) biraju se kandidati u rastucem redu ili procena
+	# candidate per boundary: for boundary j (1..n-1) candidates are chosen in increasing order, or the estimate
 	my @pts = (@$cands);
 	my $INF = 9**9**9;
-	# dp[j][i]: najmanja cena kad je granica j na kandidatu i (i = -1 znaci procena)
+	# dp[j][i]: the lowest cost when boundary j is on candidate i (i = -1 means the estimate)
 	my (@dp, @bk);
 	for my $j (1 .. $n - 1) {
 		my @opts = ((map { [ $_, $pts[$_] ] } 0 .. $#pts), [ -1, $cum[$j] ]);
 		for my $o (@opts) {
 			my ($i, $pos) = @$o;
-			my $pen = $i < 0 ? (2 * ($rate || 48000)) ** 2 : 0;    # procena je skuplja od dobrog kandidata (~2 s greske)
+			my $pen = $i < 0 ? (2 * ($rate || 48000)) ** 2 : 0;    # the estimate costs more than a good candidate (~2 s of error)
 			my ($best, $bi) = ($INF, undef);
 			if ($j == 1) {
 				my $len = $pos - $start;

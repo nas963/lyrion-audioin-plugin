@@ -1,17 +1,17 @@
 #!/usr/bin/perl
-# audioin-tap: citac zvuka sa ulaza za jedan plejer. LMS ga pokrece iz custom-convert.conf
-# ([audioin-tap] $URL$ | [flac] ...), on se poveze na socket pomocnog procesa audioin-capture,
-# posalje odakle cita i prepisuje PCM (stereo S24_3LE) na stdout.
-# Pauza na plejeru: LMS prestane da cita cev, ovaj proces se blokira na pisanju, socket se napuni i
-# pomocni proces stoji na poziciji ovog citaca (timeshift). Kraj: EOF sa bilo koje strane.
+# audioin-tap: reader of the input sound for one player. LMS starts it from custom-convert.conf
+# ([audioin-tap] $URL$ | [flac] ...); it connects to the socket of the audioin-capture helper process,
+# sends where it reads from and copies PCM (stereo S24_3LE) to stdout.
+# Pause on the player: LMS stops reading the pipe, this process blocks on writing, the socket fills up and
+# the helper process stays at this reader's position (timeshift). End: EOF from either side.
 #
-# URL: audioin://live[?delay=SEKUNDI][&pos=FREJM]
+# URL: audioin://live[?delay=SECONDS][&pos=FRAME]
 
 use strict;
 use warnings;
 
 use FindBin ();
-use lib "$FindBin::RealBin/../../..";    # .../Plugins/AudioIn/Bin -> koren koji sadrzi Plugins/
+use lib "$FindBin::RealBin/../../..";    # .../Plugins/AudioIn/Bin -> the root that holds Plugins/
 
 use IO::Socket::UNIX ();
 use Socket ();
@@ -25,7 +25,7 @@ my $sock;
 for my $path (Plugins::AudioIn::Paths::existing_sockets()) {
 	$sock = IO::Socket::UNIX->new(Type => Socket::SOCK_STREAM(), Peer => $path) and last;
 }
-die "audioin-tap: pomocni proces nije pokrenut (nema socket-a)\n" unless $sock;
+die "audioin-tap: the helper process is not running (no socket)\n" unless $sock;
 
 binmode $sock;
 binmode STDOUT;

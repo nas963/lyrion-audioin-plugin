@@ -1,32 +1,32 @@
 package Plugins::AudioIn::Capture;
 
-# Pomocni proces audioin-capture: JEDINI drzi ulaz (arecord ili fajl za razvoj), puni kruzni bafer
-# (Ring.pm) i iz njega istovremeno hrani:
-#   - citace (audioin-tap, preko unix socket-a): slusanje na plejerima sa timeshift-om; citac koji
-#     ne cita (plejer pauziran) jednostavno stoji na svojoj poziciji u baferu;
-#   - snimac: flac koder (nice 10) + .peaks + .json pored snimka;
-#   - merac nivoa (dogadjaji na 100 ms dok ga neko trazi).
+# The audioin-capture helper process: the ONLY one that holds the input (arecord, or a file for development), fills the ring buffer
+# (Ring.pm) and from it feeds at the same time:
+#   - readers (audioin-tap, via a unix socket): listening on players with timeshift; a reader that
+#     does not read (the player is paused) simply stays at its position in the buffer;
+#   - the recorder: flac encoder (nice 10) + .peaks + .json next to the recording;
+#   - the level meter (events every 100 ms while someone asks for it).
 #
-# Pokretanje (Plugin, preko Jobs::spawn; nice 0 jer ne sme da izgubi uzorke, nije RT):
+# Start (Plugin, via Jobs::spawn; nice 0 because it must not lose samples, not RT):
 #   perl -I<root> -MPlugins::AudioIn::Capture -e 'Plugins::AudioIn::Capture::main()' -- \
 #        --run-dir /run/audioin --ring-sec 600
 #
-# Protokol (jedna JSON poruka po liniji, ASCII), stdin -> komande, stdout -> dogadjaji:
+# Protocol (one JSON message per line, ASCII), stdin -> commands, stdout -> events:
 #   {"cmd":"open","src":"alsa","dev":"hw:CARD=Omega,DEV=0","fmt":"S24_3LE","rate":48000,"channels":2,
 #    "left":0,"right":1}                                        -> {"ev":"opened",...} | {"ev":"closed","err":..}
-#   {"cmd":"open","src":"file","path":"x.flac|x.wav","loop":1}  (za razvoj i testove, tempom realnog vremena)
+#   {"cmd":"open","src":"file","path":"x.flac|x.wav","loop":1}  (for development and tests, at real-time pace)
 #   {"cmd":"close"}                                             -> {"ev":"closed"}
-#   {"cmd":"meter","on":1}                                      merac 30 s posle poslednjeg zahteva
+#   {"cmd":"meter","on":1}                                      meter 30 s after the last request
 #   {"cmd":"rec_start","id":..,"path":"/x/y.flac","preroll":5,"level":5}  -> {"ev":"rec","state":"rec",...}
 #   {"cmd":"rec_pause"} {"cmd":"rec_resume"} {"cmd":"rec_stop"} -> {"ev":"rec","state":...}
 #   {"cmd":"marker","pos":N|null,"back":s,"kind":"user"}               -> {"ev":"marker","frame":F,...}
 #   {"cmd":"status"}                                            -> {"ev":"status",...}
 #   {"cmd":"quit"}
-# Dogadjaji bez zahteva: {"ev":"tick",...} svake sekunde dok je ulaz otvoren, {"ev":"meter",...},
+# Events without a request: {"ev":"tick",...} every second while the input is open, {"ev":"meter",...},
 #   {"ev":"xrun","pos":N}, {"ev":"client","n":N}, {"ev":"error","err":..}, {"ev":"log","msg":..}.
-# Citac (tap) se poveze na <run-dir>/tap.sock i posalje jednu liniju: {"start":"live","delay":3}
-# (ili {"pos":N}); posle toga dobija samo PCM (stereo S24_3LE). EOF na stdin-u gasi pomocnika
-# (snimak u toku se pravilno zatvara).
+# A reader (tap) connects to <run-dir>/tap.sock and sends one line: {"start":"live","delay":3}
+# (or {"pos":N}); after that it gets only PCM (stereo S24_3LE). EOF on stdin stops the helper
+# (a recording in progress is closed properly).
 
 use strict;
 use warnings;
@@ -47,13 +47,13 @@ use Plugins::AudioIn::Ring;
 use Plugins::AudioIn::Tools;
 
 use constant FB            => Plugins::AudioIn::Pcm::FRAME_BYTES;
-use constant TICK          => 0.02;     # s, osnovni korak petlje (tempo fajl izvora, tajmeri)
+use constant TICK          => 0.02;     # s, the basic loop step (file source pace, timers)
 use constant METER_EVERY   => 0.1;      # s
-use constant METER_HOLD    => 30;       # s, merac radi ovoliko posle poslednjeg zahteva
+use constant METER_HOLD    => 30;       # s, the meter runs this long after the last request
 use constant STATUS_EVERY  => 1;        # s
-use constant JSON_EVERY    => 10;       # s, .json snimka se osvezava (za slucaj pada)
-use constant CHUNK_SEC     => 0.1;      # s, najvise ovoliko zvuka po jednom upisu citacu/koderu
-use constant FLAC_WAIT     => 30;       # s, najduze cekanje da flac zavrsi posle EOF-a
+use constant JSON_EVERY    => 10;       # s, the take's .json is refreshed (in case of a crash)
+use constant CHUNK_SEC     => 0.1;      # s, at most this much sound per write to a reader/encoder
+use constant FLAC_WAIT     => 30;       # s, the longest wait for flac to finish after EOF
 
 my $JSON = JSON::PP->new->ascii->canonical;
 
@@ -77,7 +77,7 @@ sub new {
 	return $self;
 }
 
-# ---------- izlaz ----------
+# ---------- output ----------
 
 sub emit {
 	my ($self, %ev) = @_;
@@ -88,7 +88,7 @@ sub emit {
 
 sub _log { my ($self, $msg) = @_; $self->emit(ev => 'log', msg => $msg); return }
 
-# ---------- deca ----------
+# ---------- children ----------
 
 sub _nonblock {
 	my ($fh) = @_;
@@ -139,7 +139,7 @@ sub _kill_child {
 	return;
 }
 
-# Pokupi zavrsenu decu; vraca listu { pid, name, status } (status kao Jobs: kod ili 128+signal).
+# Reaps finished children; returns a list of { pid, name, status } (status as in Jobs: code or 128+signal).
 sub _reap {
 	my ($self) = @_;
 	my @done;
@@ -153,7 +153,7 @@ sub _reap {
 	return @done;
 }
 
-# ---------- izvor ----------
+# ---------- source ----------
 
 sub cmd_open {
 	my ($self, $c) = @_;
@@ -197,7 +197,7 @@ sub _open_alsa {
 		dev => $dev, realtime => 0 };
 }
 
-# Fajl kao izvor (razvoj bez kartice): .flac preko `flac -d`, .wav direktno; tempom realnog vremena.
+# A file as the source (development without a card): .flac via `flac -d`, .wav directly; at real-time pace.
 sub _open_file {
 	my ($self, $c) = @_;
 	my $path = $c->{path};
@@ -287,13 +287,13 @@ sub _close_src {
 		close $p->{err} if $p->{err};
 	}
 	close $s->{fh} if $s->{fh};
-	# snimak u toku se zavrsava na poslednjem primljenom uzorku
+	# a recording in progress ends at the last received sample
 	$self->_rec_stop_at($self->{ring}->head, $err || q(closed)) if $self->{rec} && ($err // q()) ne q(reopen);
 	$self->emit(ev => 'closed', err => $err) unless ($err // '') eq 'reopen';
 	return;
 }
 
-# Primljeni uzorci (u formatu izvora) -> ring, merac.
+# Received samples (in the source format) -> ring, meter.
 sub _ingest {
 	my ($self, $bytes) = @_;
 	my $s24 = $self->{src}{conv}->($bytes);
@@ -331,7 +331,7 @@ sub _read_src {
 	return;
 }
 
-# Fajl izvor: dozvoljeno je onoliko frejmova koliko je proteklo realnog vremena.
+# File source: as many frames are allowed as real time has passed.
 sub _pace_file {
 	my ($self) = @_;
 	my $s = $self->{src} or return;
@@ -395,7 +395,7 @@ sub _read_src_err {
 			push @{ $self->{rec}{xruns} }, $self->_rec_file_pos($pos) if $self->{rec} && !$self->{rec}{paused};
 		}
 		elsif (length $line) {
-			# prva greska je uzrok; posle nje arecord ispisuje detalje ("Available formats:", "- S16_LE")
+			# the first error is the cause; after it arecord prints details ("Available formats:", "- S16_LE")
 			$s->{last_err} //= _arecord_err($line) unless $line =~ /^\s*-\s|^Available /;
 			$self->_log("arecord: $line");
 		}
@@ -412,7 +412,7 @@ sub _arecord_err {
 	return 'device_error';
 }
 
-# ---------- citaci (tap) ----------
+# ---------- readers (tap) ----------
 
 sub _listen {
 	my ($self) = @_;
@@ -442,14 +442,14 @@ sub _client_read {
 	my $n = sysread($cl->{fh}, my $buf, 4096);
 	if (defined $n && $n == 0) { return $self->_drop_client($cl) }
 	return unless defined $n;
-	return if defined $cl->{pos};    # posle pozdrava citac nista ne salje
+	return if defined $cl->{pos};    # after the greeting the reader sends nothing
 	$cl->{hello} .= $buf;
 	return unless $cl->{hello} =~ /\n/;
 	my ($line) = split /\n/, $cl->{hello};
 	my $h = eval { $JSON->decode($line) } || {};
 	my $ring = $self->{ring};
 	unless ($ring && $self->{src}) {
-		return $self->_drop_client($cl);    # ulaz nije otvoren: plejer dobija kraj stream-a
+		return $self->_drop_client($cl);    # the input is not open: the player gets the end of the stream
 	}
 	if (defined $h->{pos}) {
 		$cl->{pos} = $h->{pos};
@@ -507,7 +507,7 @@ sub _drop_clients {
 	return;
 }
 
-# ---------- snimanje ----------
+# ---------- recording ----------
 
 sub cmd_rec_start {
 	my ($self, $c) = @_;
@@ -540,10 +540,10 @@ sub cmd_rec_start {
 		proc     => $p,
 		peaks    => Plugins::AudioIn::Peaks->new(rate => $self->{rate}),
 		peaks_fh => $pk,
-		pos      => $start,      # sledeci frejm iz ringa za koder
-		stop_at  => undef,       # kraj (frejm u ringu) posle Stop-a
+		pos      => $start,      # the next frame from the ring for the encoder
+		stop_at  => undef,       # the end (frame in the ring) after Stop
 		paused   => 0,
-		frames   => 0,           # frejmova poslato koderu (= duzina fajla)
+		frames   => 0,           # frames sent to the encoder (= file length)
 		segments => [ { from => $start, to => undef, file => 0 } ],
 		markers  => [],
 		xruns    => [],
@@ -560,7 +560,7 @@ sub cmd_rec_start {
 	return;
 }
 
-# Frejm u ringu -> frejm u fajlu (preko segmenata; pozicija u pauzi -> pocetak sledeceg segmenta).
+# A frame in the ring -> a frame in the file (via segments; a position in a pause -> start of the next segment).
 sub _rec_file_pos {
 	my ($self, $pos) = @_;
 	my $r = $self->{rec} or return undef;
@@ -600,7 +600,7 @@ sub cmd_rec_resume {
 	return;
 }
 
-# Ukupna duzina snimka po segmentima (sta ce biti u fajlu kad koder stigne).
+# The total length of the recording by segments (what will be in the file when the encoder catches up).
 sub _rec_planned {
 	my ($self) = @_;
 	my $r = $self->{rec} or return 0;
@@ -639,7 +639,7 @@ sub cmd_marker {
 	return;
 }
 
-# Segment u kom je sledeci frejm za koder; preskace pauze. undef = nema vise za sada.
+# The segment holding the next frame for the encoder; skips pauses. undef = nothing more for now.
 sub _rec_next_range {
 	my ($self) = @_;
 	my $r = $self->{rec};
@@ -669,7 +669,7 @@ sub _rec_feed {
 		$max = $lim if $max > $lim;
 		my ($d, $got) = $self->{ring}->read($from, $max);
 		if ($got > $from) {
-			$r->{lost} += $got - $from;    # koder je kasnio vise od ringa (ne bi smelo)
+			$r->{lost} += $got - $from;    # the encoder lagged more than the ring (should not happen)
 			$self->emit(ev => 'error', err => 'rec_overrun', lost => $got - $from);
 		}
 		return unless length $d;
@@ -713,7 +713,7 @@ sub _rec_finish_input {
 	return;
 }
 
-# Posle izlaska kodera: preimenovanje .part fajlova, .json, dogadjaj.
+# After the encoder exits: renaming the .part files, .json, event.
 sub _rec_done {
 	my ($self, $status) = @_;
 	my $r = delete $self->{rec} or return;
@@ -751,7 +751,7 @@ sub _rec_json {
 	return;
 }
 
-# ---------- merac i status ----------
+# ---------- meter and status ----------
 
 sub cmd_meter {
 	my ($self, $c) = @_;
@@ -811,7 +811,7 @@ sub _status_tick {
 	return;
 }
 
-# ---------- komande ----------
+# ---------- commands ----------
 
 my %CMD = (
 	open       => \&cmd_open,
@@ -835,7 +835,7 @@ sub command {
 	return;
 }
 
-# ---------- petlja ----------
+# ---------- loop ----------
 
 sub run {
 	my ($self, %o) = @_;
@@ -849,7 +849,7 @@ sub run {
 
 	while (1) {
 		if ($self->{quit} || $in_eof) {
-			# zavrsi snimak, pa izadji
+			# finish the recording, then exit
 			$self->_close_src(undef) if $self->{src};
 			last unless $self->{rec};
 			$self->_rec_stop_at($self->{ring}->head, 'quit') unless defined $self->{rec}{stop_at};
@@ -918,7 +918,7 @@ sub run {
 			}
 			elsif ($self->{src} && $self->{src}{proc} && $self->{src}{proc}{pid} == $p->{pid} && $self->{src}{kind} eq 'alsa') {
 				$self->_read_src_err if $self->{src}{proc}{err};
-				$self->_read_src;    # ostatak iz pipe-a pa EOF
+				$self->_read_src;    # the rest from the pipe, then EOF
 				$self->_src_eof if $self->{src};
 			}
 		}
@@ -937,7 +937,7 @@ sub run {
 	return;
 }
 
-# Da li koder ima sta da dobije (bez pomeranja pozicije).
+# Whether the encoder has something to get (without moving the position).
 sub _peek_rec {
 	my ($self) = @_;
 	my $r = $self->{rec} or return undef;

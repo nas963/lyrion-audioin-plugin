@@ -1,9 +1,9 @@
 package Plugins::AudioIn::Export;
 
-# Izvoz sesije u pesme: svaka stiklirana pesma je isecak snimka (tacno na uzorak, bez promene zvuka)
-# u svom FLAC fajlu sa tagovima. Cist Perl; procesi idu preko ubacenog spawn-a (Jobs).
+# Export of a session into tracks: every checked track is a cut of the take (sample-exact, no change to the sound)
+# in its own FLAC file with tags. Pure Perl; processes go via the injected spawn (Jobs).
 #
-# plan(session => $s, take_path => sub($take) -> putanja, root => $folder, flac => $putanja, level => 5,
+# plan(session => $s, take_path => sub($take) -> path, root => $folder, flac => $path, level => 5,
 #      res_tag => 1) -> { dir, tracks => [ { n, take, skip, until, file, tags => [[K, V], ...] } ] } | (undef, $err)
 # Runner: new(spawn => sub(%a) -> $job, on_change => sub, log => sub) ; start($plan) ; cancel ; snapshot
 
@@ -22,7 +22,7 @@ sub _kept_tracks {
 	my ($s) = @_;
 	my @out;
 	for my $p (@{ $s->{parts} || [] }) {
-		my $i = 0;    # fizicka pozicija na strani (broje se i pesme koje se ne cuvaju)
+		my $i = 0;    # physical position on the side (tracks that are not saved count too)
 		for my $tk (@{ $p->{takes} || [] }) {
 			next unless $tk->{ok};
 			for my $t (@{ $tk->{tracks} || [] }) {
@@ -80,7 +80,7 @@ sub plan {
 	return { dir => $dir, tracks => \@tracks, rate => $rate, cover => $cover };
 }
 
-# Argv za jednu pesmu: dekodiranje isecka | kodiranje sa tagovima, oba sa nice/ionice.
+# Argv for one track: decoding the cut | encoding with tags, both with nice/ionice.
 sub track_argv {
 	my ($t, %o) = @_;
 	my $flac = $o{flac} || 'flac';
@@ -189,7 +189,7 @@ sub _finish {
 		return $self->_fail_done($c, "rename: $!");
 	}
 	$self->{last} = { running => 0, ok => 1, session => $c->{session}, dir => $dest, total => $c->{done}, at => time };
-	$self->_log(info => "izvoz $c->{session}: $c->{done} pesama -> $dest");
+	$self->_log(info => "export $c->{session}: $c->{done} tracks -> $dest");
 	eval { $c->{on_done}->($self->{last}) if $c->{on_done}; 1 };
 	$self->_changed;
 	return;
@@ -205,7 +205,7 @@ sub _fail_done {
 	my ($self, $c, $err) = @_;
 	File::Path::remove_tree($c->{tmp}) if $c->{tmp} && -d $c->{tmp};
 	$self->{last} = { running => 0, ok => 0, session => $c->{session}, error => $err, at => time };
-	$self->_log(warn => "izvoz $c->{session}: $err");
+	$self->_log(warn => "export $c->{session}: $err");
 	$self->_changed;
 	return;
 }

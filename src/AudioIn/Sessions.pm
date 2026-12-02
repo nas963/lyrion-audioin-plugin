@@ -1,11 +1,11 @@
 package Plugins::AudioIn::Sessions;
 
-# Sesije snimanja. Cist Perl.
-# Sesija = jedan album (ploca, kaseta, emisija...): vrsta izvora, metapodaci i delovi (strane A, B...);
-# svaki deo ima snimke (take) = neprekinute FLAC fajlove sa .peaks i .json pored.
-# Na disku: <root>/.sessions/<id>/session.json, snimci <id>/<deo>-<n>.flac (isti FS kao izvoz).
+# Recording sessions. Pure Perl.
+# Session = one album (record, tape, broadcast...): source type, metadata and parts (sides A, B...);
+# each part has takes = uninterrupted FLAC files with .peaks and .json next to them.
+# On disk: <root>/.sessions/<id>/session.json, takes <id>/<part>-<n>.flac (the same FS as the export).
 #
-# new(root => sub -> $folder_za_snimke)
+# new(root => sub -> $folder_for_takes)
 
 use strict;
 use warnings;
@@ -27,7 +27,7 @@ our %SOURCE_TYPES = (
 
 sub new {
 	my ($class, %o) = @_;
-	die "Sessions: root je obavezan\n" unless $o{root};
+	die "Sessions: root is required\n" unless $o{root};
 	return bless { root => $o{root} }, $class;
 }
 
@@ -97,7 +97,7 @@ sub get {
 	return ref $s eq 'HASH' ? $s : undef;
 }
 
-# Najnovije prve.
+# Newest first.
 sub list {
 	my ($self) = @_;
 	my $dir = $self->dir;
@@ -113,7 +113,7 @@ sub part {
 	return $p;
 }
 
-# Deo po imenu; ako ne postoji, dodaje se (sledeci iz liste za vrstu izvora ili zadato ime).
+# A part by name; if it does not exist it is added (the next from the list for the source type, or the given name).
 sub ensure_part {
 	my ($self, $s, $name) = @_;
 	if (!defined $name || !length $name) {
@@ -130,7 +130,7 @@ sub ensure_part {
 	return $p;
 }
 
-# Deo posle zadatog (za "Sledeci deo"): postojeci ili nov.
+# The part after the given one (for "Next part"): an existing one or a new one.
 sub next_part {
 	my ($self, $s, $name) = @_;
 	my @parts = @{ $s->{parts} };
@@ -144,7 +144,7 @@ sub next_part {
 	return $self->ensure_part($s, undef);
 }
 
-# Putanja za nov snimak dela: <sesija>/<deo>-<n>.flac (n = 1, 2, ...).
+# Path for a new take of a part: <session>/<part>-<n>.flac (n = 1, 2, ...).
 sub new_take_path {
 	my ($self, $s, $part) = @_;
 	my $dir = $self->_sdir($s->{id});
@@ -153,7 +153,7 @@ sub new_take_path {
 	return ("$dir/$part->{name}-$n.flac", "$part->{name}-$n");
 }
 
-# Zavrsen snimak: upis u deo (frejmovi, markeri iz .json snimka).
+# A finished take: written into the part (frames, markers from the take's .json).
 sub add_take {
 	my ($self, $s, $part_name, %t) = @_;
 	my $p = $self->ensure_part($s, $part_name) or return 0;

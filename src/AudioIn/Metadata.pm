@@ -1,14 +1,14 @@
 package Plugins::AudioIn::Metadata;
 
-# MusicBrainz: pretraga izdanja po tekstu, parsiranje izdanja i raspodela pesama po stranama snimka.
-# Cist Perl (HTTP radi Plugin). Omot: Cover Art Archive.
+# MusicBrainz: release search by text, release parsing and splitting tracks across the sides of a recording.
+# Pure Perl (the Plugin does HTTP). Cover: Cover Art Archive.
 #
 # search_url(artist, album) / parse_search($json, $type) -> [ { id, title, artist, date, country, label, catno,
-#     formats, media, tracks, score, match } ]   (match = format odgovara vrsti izvora; ti su prvi)
+#     formats, media, tracks, score, match } ]   (match = the format fits the source type; those come first)
 # release_url($id) / parse_release($json) -> { id, release_group_id, artist, album, year, cover_url,
 #     media => [ { format, position, tracks => [ { number, title, artist, length, recording_id } ] } ] }
-# sides($release) -> [ { name => 'A'|undef, tracks => [...] } ]   (undef = izdanje nema oznake strana)
-# assign($release, [ { name => 'A', seconds => trajanje muzike } ]) -> { 'A' => [tracks], ... }
+# sides($release) -> [ { name => 'A'|undef, tracks => [...] } ]   (undef = the release has no side labels)
+# assign($release, [ { name => 'A', seconds => music duration } ]) -> { 'A' => [tracks], ... }
 
 use strict;
 use warnings;
@@ -29,7 +29,7 @@ sub _esc {
 	return $s;
 }
 
-# Lucene: navodnici i specijalni znakovi se escape-uju; prazna polja se izostavljaju.
+# Lucene: quotes and special characters are escaped; empty fields are left out.
 sub _lucene { my ($s) = @_; $s =~ s/([+\-&|!(){}\[\]^"~*?:\\\/])/\\$1/g; return $s }
 
 sub search_url {
@@ -65,7 +65,7 @@ sub _credit {
 
 sub _decode { my ($j) = @_; return ref $j ? $j : eval { JSON::PP->new->utf8->decode($j) } }
 
-# "2×12\" Vinyl" iz liste medija
+# "2×12\" Vinyl" from the media list
 sub _formats {
 	my (@media) = @_;
 	my (%n, @order);
@@ -127,7 +127,7 @@ sub parse_release {
 	};
 }
 
-# Strane po oznakama pozicija (A1, B2, ... ili A, B kod singlova); bez oznaka: jedna lista po mediju.
+# Sides by position labels (A1, B2, ... or A, B for singles); without labels: one list per medium.
 sub sides {
 	my ($rel) = @_;
 	my @all = map { @{ $_->{tracks} } } @{ $rel->{media} || [] };
@@ -144,9 +144,9 @@ sub sides {
 	return [ map { { name => undef, tracks => [ @{ $_->{tracks} } ] } } @{ $rel->{media} || [] } ];
 }
 
-# Pesme za delove snimka. Izdanje sa oznakama strana: deo A dobija stranu A itd.
-# Bez oznaka: pesme redom; svaki deo dobija onoliko narednih pesama koliko najbolje odgovara trajanju
-# muzike u njegovom snimku (poslednji deo dobija sve preostale).
+# Tracks for the parts of a recording. A release with side labels: part A gets side A and so on.
+# Without labels: tracks in order; each part gets as many following tracks as best fit the duration
+# of the music in its take (the last part gets all the rest).
 sub assign {
 	my ($rel, $parts) = @_;
 	my $sides = sides($rel);

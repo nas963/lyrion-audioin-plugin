@@ -1,76 +1,77 @@
-# AudioIn (Audio ulaz) za Lyrion
+# AudioIn for Lyrion
 
-Plugin za Lyrion Music Server koji sluša i snima analogni izvor priključen na zvučnu karticu servera:
-gramofon (preko phono pretpojačala), kasetofon, tjuner, instrument. Snimljenu stranu deli na pesme i
-izvozi ih kao FLAC sa nazivima, omotom i tagovima.
+A Lyrion Music Server plugin that plays and records an analog source connected to the server's sound
+card: a turntable (through a phono preamp), cassette deck, tuner or instrument. It splits a recorded side
+into tracks and exports them as FLAC with titles, cover art and tags.
 
-## Šta radi
+## What it does
 
-- **Slušanje na bilo kom plejeru** (Slušaj). Pauza na plejeru je prava pauza: Play nastavlja tačno gde je
-  stalo (dok traje bafer, podrazumevano 10 minuta). „Uživo“ vraća na trenutni zvuk sa ulaza.
-- **Snimanje** cele strane u jedan fajl, 24 bit (podrazumevano 96 kHz), sa pred-snimanjem od 5 sekundi da
-  se ne propusti spuštanje igle. Tokom snimanja: **Nova pesma (marker)**, Pauza, Stop, Sledeća strana.
-  Marker se postavlja po onome što **čuješ** na plejeru, ne po trenutku pritiska.
-- **Podela na pesme**: posle snimanja plugin sam predlaže granice po tišini između pesama (klikovi i tihi
-  delovi pesama ne seku pesmu). U editoru se granice vide na talasnom obliku, pomeraju se prevlačenjem,
-  pesme se spajaju ili isključuju, a ▶ pušta snimak od granice da se proveri na uvo.
-- **MusicBrainz**: pretraga albuma (vinil izdanja prva), nazivi pesama, strane (A1, B2…), trajanja (granice
-  se poravnaju sa njima) i omot.
-- **Izvoz** u `<Izvođač>/<Album> (godina) [24-96]/NN - Naslov.flac`, isečeno tačno na uzorak, bez promene
-  zvuka, sa tagovima i ugrađenim omotom.
-- **Premeštanje u biblioteku**: biraš glavni muzički folder, folder izvođača (postojeći ili nov) i naziv
-  foldera albuma; Lyrion skenira samo taj folder.
-- Kontrole su i u meniju „Audio In“ u aplikacijama (Material, iPeng, Squeezer…), pa se ploča može snimati
-  i markirati sa telefona. Material Skin dobija stavku na početnoj strani.
+- **Listen on any player.** Pausing a player is a real pause: Play continues exactly where it stopped
+  (within the buffer, 10 minutes by default). "Back to live" returns to the current input.
+- **Record** a whole side into one file, 24-bit (96 kHz by default), with 5 seconds of pre-recording so the
+  needle drop is not missed. While recording: **New track (marker)**, Pause, Stop, Next side. A marker is
+  placed where you **hear** it on the player, not where the button was pressed.
+- **Track splitting**: after recording the plugin suggests boundaries from the silence between tracks
+  (clicks and quiet passages do not split a track). In the editor the boundaries are shown on the
+  waveform and can be dragged; tracks can be joined or left out, and ▶ plays from a boundary.
+- **MusicBrainz**: album search (vinyl releases first), track titles, sides (A1, B2…), track lengths (the
+  boundaries are aligned to them) and cover art.
+- **Export** to `<Artist>/<Album> (year) [24-96]/NN - Title.flac`, cut sample-exact without changing the
+  audio, with tags and embedded cover.
+- **Move to library**: choose the main music folder, the artist folder (existing or new) and the album
+  folder name; Lyrion scans only that folder.
+- The controls are also in the "Audio In" menu of the apps (Material, iPeng, Squeezer…), so a record can be
+  recorded and marked from a phone. Material Skin gets an item on its home screen.
 
-## Instalacija
+## Install
 
-Na serveru sa Lyrion-om (Debian/Ubuntu, systemd):
+On the Lyrion server (Debian/Ubuntu, systemd):
 
 ```
 curl -fsSL https://github.com/nas963/lyrion-audioin-plugin/releases/latest/download/get.sh | sudo bash
 ```
 
-Skripta preuzima paket, proverava mu otisak, instalira plugin, dodaje korisnika `squeezeboxserver` u grupu
-`audio` i pravi `/run/audioin`. Lyrion se za to vreme zaustavi. Potrebni alati (Debian paketi): `alsa-utils`, `flac`.
-Ako fale, skripta ispiše komandu za instalaciju.
+The script downloads the package, checks its checksum, installs the plugin, adds the `squeezeboxserver`
+user to the `audio` group and creates `/run/audioin`. Lyrion is stopped while it runs. Required tools
+(Debian packages): `alsa-utils`, `flac`. If they are missing, the script prints the install command.
 
-Skripta je potrebna samo jednom. Plugin ide tamo gde Lyrion drži pluginove iz repozitorijuma, a u Lyrion se
-upisuje repozitorijum `https://nas963.github.io/lyrion-audioin-plugin/repo.xml`. Posle toga Lyrion sam
-ažurira plugin, kao bilo koji drugi (Podešavanja → Plugins).
+You only need the script once. The plugin goes where Lyrion keeps plugins from repositories, and the
+repository `https://nas963.github.io/lyrion-audioin-plugin/repo.xml` is added to Lyrion. After that Lyrion
+updates the plugin itself, like any other (Settings → Plugins).
 
-Zatim u **Podešavanja → Audio In** izaberi zvučnu karticu, ulaze i rezoluciju. Nude se samo ulazi i
-frekvencije koje kartica stvarno ima.
+Then choose the sound card, inputs and resolution in **Settings → Audio In**. Only the inputs and sample
+rates the card really has are offered.
 
-## Podešavanja
+## Settings
 
-| Podešavanje | Podrazumevano | Značenje |
+| Setting | Default | Meaning |
 |---|---|---|
-| Izvor zvuka | Zvučna kartica | ili test fajl (za probu bez kartice) |
-| Ulazni uređaj | — | kartica po imenu (`hw:CARD=…,DEV=…`) |
-| Ulazi | Stereo 1-2 | stereo par ili jedan mono ulaz u oba kanala |
-| Rezolucija | 96 kHz | samo ono što kartica podržava; snimci su uvek 24-bitni FLAC |
-| Podrazumevana vrsta izvora | Ploča | nazivi strana/delova i MEDIA tag novih albuma |
-| Pred-snimanje | 5 s | snimak počinje ovoliko pre pritiska na Snimaj |
-| Kašnjenje slušanja | 3 s | plejeri počinju ovoliko iza ulaza (pokriva razliku taktova) |
-| Vreme reakcije za marker | 0,5 s | kad se sluša direktno, ne preko Lyrion plejera |
-| Bafer za pauzu | 10 min | koristi RAM, oko 35 MB po minutu za 24/96 |
-| Zatvori ulaz posle | 10 min | neaktivnosti; zatvoren ulaz oslobađa karticu |
-| Folder za snimke | `/var/lib/squeezeboxserver/AudioIn-Rips` | snimci (skriveni `.sessions`) i izvezeni albumi |
+| Source | Sound card | or a test file (to try it without a card) |
+| Input device | - | the card by name (`hw:CARD=…,DEV=…`) |
+| Inputs | Stereo 1-2 | a stereo pair, or one mono input in both channels |
+| Resolution | 96 kHz | only what the card supports; recordings are always 24-bit FLAC |
+| Default source type | Vinyl | side/part names and MEDIA tag of new albums |
+| Pre-recording | 5 s | a recording starts this much before Record is pressed |
+| Listening delay | 3 s | players start this far behind the input (absorbs clock differences) |
+| Marker reaction time | 0.5 s | when listening directly, not through a Lyrion player |
+| Timeshift buffer | 10 min | uses RAM, about 35 MB per minute at 24/96 |
+| Close input after | 10 min | of inactivity; a closed input frees the card |
+| Recordings folder | `/var/lib/squeezeboxserver/AudioIn-Rips` | recordings (hidden `.sessions`) and exported albums |
 
-## Ista kartica kao ulaz i DAC
+## Same card as input and DAC
 
-Mnoge USB kartice imaju jedan takt za ulaz i izlaz. Plugin drži ulaz otvoren samo dok se sluša, snima ili
-gleda merač; tada lokalni plejer na istoj kartici ne može da pusti fajl druge frekvencije (snimanje se ne
-prekida). Za slušanje bez kašnjenja tokom snimanja koristi „direct monitor“ na samoj kartici.
+Many USB cards use one clock for input and output. The plugin keeps the input open only while listening,
+recording or showing the meter; during that time a local player on the same card cannot play a file at a
+different sample rate (recording is not interrupted). For zero-latency listening while recording, use the
+card's own "direct monitor".
 
-## Uklanjanje
+## Uninstall
 
 ```
 curl -fsSL https://github.com/nas963/lyrion-audioin-plugin/releases/latest/download/get.sh | sudo bash -s uninstall
 ```
 
-Uklanja plugin, `/etc/tmpfiles.d/audioin.conf` i AudioIn blok iz Material `custom.js` (ostatak fajla se ne
-dira). Snimci i albumi (AudioIn-Rips) ostaju.
+Removes the plugin, `/etc/tmpfiles.d/audioin.conf` and the AudioIn block from Material's `custom.js` (the
+rest of the file is untouched). Recordings and albums (AudioIn-Rips) stay.
 
-English: [packaging/README.en.md](packaging/README.en.md). Integracija u Audio$OS: [INTEGRATION.md](INTEGRATION.md).
+Guide in Serbian: [packaging/README.md](packaging/README.md). Integration into Audio$OS: [INTEGRATION.md](INTEGRATION.md).

@@ -1,6 +1,6 @@
 package Plugins::AudioIn::Config;
 
-# Cist Perl, bez LMS-a: folder za rip-ove i podrazumevane vrednosti prefs-a.
+# Pure Perl, no LMS: folder for rips and prefs default values.
 
 use strict;
 use warnings;
@@ -13,28 +13,28 @@ use constant DEFAULTS_CONF => '/usr/local/lib/audioos/defaults.conf';
 use constant FALLBACK_RIPS => '/var/lib/squeezeboxserver/AudioIn-Rips';
 
 our %DEFAULTS = (
-	source       => 'alsa',      # alsa | file (razvoj)
+	source       => 'alsa',      # alsa | file (development)
 	device       => '',          # hw:CARD=<id>,DEV=<n>
 	format       => 'S24_3LE',
 	rate         => 96000,
 	channels     => 2,
 	leftChannel  => 0,
 	rightChannel => 1,
-	testFile     => '',          # izvor 'file': putanja do .flac/.wav
+	testFile     => '',          # source 'file': path to a .flac/.wav
 	ringMinutes  => 10,
 	preroll      => 5,
 	listenDelay  => 3,
 	reaction     => 0.5,
 	flacLevel    => 5,
-	idleClose    => 10,          # min bez slusanja/snimanja/merca -> ulaz se zatvara
+	idleClose    => 10,          # min without listening/recording/meter -> the input closes
 	sourceType   => 'vinyl',
 	ripsDir      => '',
 	libraryDir   => '',
-	resTag       => 1,           # [24-96] u nazivu foldera albuma
+	resTag       => 1,           # [24-96] in the album folder name
 );
 
-# Cita KEY=value fajl (shell stil). Nepostojeci fajl daje {}. Vrednosti su karakter stringovi
-# (UTF-8 se dekoduje; neispravan UTF-8 ostaje kako jeste), bajtovi tek na granici sa fs (Naming::fs_bytes).
+# Reads a KEY=value file (shell style). A missing file gives {}. Values are character strings
+# (UTF-8 is decoded; invalid UTF-8 stays as it is), bytes only at the boundary with the fs (Naming::fs_bytes).
 sub parse_env_file {
 	my ($path) = @_;
 	my %kv;
@@ -51,7 +51,7 @@ sub parse_env_file {
 		if ($val =~ /\A"([^"]*)"/ || $val =~ /\A'([^']*)'/) {
 			$val = $1;
 		} else {
-			$val =~ s/\s+#.*\z//;    # komentar na kraju linije
+			$val =~ s/\s+#.*\z//;    # comment at the end of the line
 			$val =~ s/\s+\z//;
 		}
 		my $dec = eval { Encode::decode('UTF-8', $val, Encode::FB_CROAK | Encode::LEAVE_SRC) };
@@ -62,7 +62,7 @@ sub parse_env_file {
 	return \%kv;
 }
 
-# audioos.conf > defaults.conf > ugradjeni podrazumevani.
+# audioos.conf > defaults.conf > built-in defaults.
 sub default_rips_dir {
 	my (%opt) = @_;
 	my @files = (
@@ -76,7 +76,7 @@ sub default_rips_dir {
 	return FALLBACK_RIPS;
 }
 
-# Neprazan pref pobedjuje; inace podrazumevani.
+# A non-empty pref wins; otherwise the default.
 sub rips_dir {
 	my ($pref, %opt) = @_;
 	return $pref if defined $pref && length $pref;

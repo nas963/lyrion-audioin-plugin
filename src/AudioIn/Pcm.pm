@@ -1,11 +1,11 @@
 package Plugins::AudioIn::Pcm;
 
-# PCM pomocne funkcije, cist Perl.
-# Interni format je uvek stereo S24_3LE (6 B po frejmu): sve sto dolazi sa ulaza se pretvara u njega
-# (izbor para kanala ili mono udvojen u oba kanala), bez promene vrednosti uzoraka (16 bit se
-# siri nulama, 32 bit gubi samo najnizi bajt koji kod 24-bitnih AD konvertora nosi nule).
-# Nivoi se racunaju iz gornjih 16 bita svakog uzorka: dovoljno za merac i detekciju tisine
-# (dinamika ~96 dB), a brze jer unpack radi u C-u.
+# PCM helper functions, pure Perl.
+# The internal format is always stereo S24_3LE (6 B per frame): everything that comes from the input is converted to it
+# (a choice of channel pair, or mono doubled into both channels), without changing sample values (16 bit is
+# padded with zeros, 32 bit loses only the lowest byte, which carries zeros with 24-bit AD converters).
+# Levels are computed from the top 16 bits of each sample: enough for the meter and silence detection
+# (~96 dB dynamics), and faster because unpack runs in C.
 
 use strict;
 use warnings;
@@ -17,38 +17,38 @@ our %SAMPLE_BYTES = (S16_LE => 2, S24_3LE => 3, S24_LE => 4, S32_LE => 4);
 
 sub sample_bytes { my ($fmt) = @_; return $SAMPLE_BYTES{$fmt} }
 
-# Bajtova po ulaznom frejmu za format i broj kanala.
+# Bytes per input frame for a format and channel count.
 sub in_frame_bytes {
 	my ($fmt, $channels) = @_;
 	my $sb = $SAMPLE_BYTES{$fmt} or return undef;
 	return $sb * ($channels || 2);
 }
 
-# Jedan uzorak (bajtovi u formatu $fmt) -> 3 bajta S24_3LE.
+# One sample (bytes in format $fmt) -> 3 bytes S24_3LE.
 sub _sample_to_s24 {
 	my ($fmt) = @_;
 	return sub { "\0" . $_[0] } if $fmt eq 'S16_LE';
 	return sub { $_[0] } if $fmt eq 'S24_3LE';
 	return sub { substr($_[0], 1, 3) } if $fmt eq 'S32_LE';
-	return sub { substr($_[0], 0, 3) } if $fmt eq 'S24_LE';    # 24 bita u donja 3 bajta od 4
-	die "Pcm: nepoznat format $fmt\n";
+	return sub { substr($_[0], 0, 3) } if $fmt eq 'S24_LE';    # 24 bits in the lower 3 bytes of 4
+	die "Pcm: unknown format $fmt\n";
 }
 
 # converter(fmt => 'S24_3LE', channels => 2, left => 0, right => 1)
-# -> sub($bytes) -> stereo S24_3LE. left/right su indeksi kanala (0-based); mono = isti indeks.
-# Nepotpun frejm na kraju se cuva za sledeci poziv.
+# -> sub($bytes) -> stereo S24_3LE. left/right are channel indexes (0-based); mono = the same index.
+# An incomplete frame at the end is kept for the next call.
 sub converter {
 	my (%o) = @_;
 	my $fmt = $o{fmt} || 'S24_3LE';
 	my $ch  = $o{channels} || 2;
 	my $l   = $o{left}  // 0;
 	my $r   = $o{right} // ($ch > 1 ? 1 : 0);
-	my $sb  = $SAMPLE_BYTES{$fmt} or die "Pcm: nepoznat format $fmt\n";
-	die "Pcm: kanal van opsega\n" if $l < 0 || $r < 0 || $l >= $ch || $r >= $ch;
+	my $sb  = $SAMPLE_BYTES{$fmt} or die "Pcm: unknown format $fmt\n";
+	die "Pcm: channel out of range\n" if $l < 0 || $r < 0 || $l >= $ch || $r >= $ch;
 	my $ifb = $sb * $ch;
 	my $part = '';
 
-	# brzi putevi za najcesce slucajeve
+	# fast paths for the most common cases
 	if ($ch == 2 && $l == 0 && $r == 1) {
 		my $fast;
 		$fast = sub { $_[0] } if $fmt eq 'S24_3LE';
@@ -77,10 +77,10 @@ sub converter {
 	};
 }
 
-# Gornjih 16 bita svih uzoraka stereo S24_3LE bloka: (L0, R0, L1, R1, ...).
+# The top 16 bits of all samples of a stereo S24_3LE block: (L0, R0, L1, R1, ...).
 sub top16 { return unpack('(x s<)*', $_[0]) }
 
-# levels($s24) -> { frames, peak => [l, r], sumsq => [l, r], clip => n } (vrednosti u 16-bitnoj skali)
+# levels($s24) -> { frames, peak => [l, r], sumsq => [l, r], clip => n } (values in the 16-bit scale)
 sub levels {
 	my ($data) = @_;
 	my @v = top16($data);
@@ -98,7 +98,7 @@ sub levels {
 	return { frames => int(@v / 2), peak => [ $pl, $pr ], sumsq => [ $sl, $sr ], clip => $clip };
 }
 
-# Vrednost u 16-bitnoj skali -> dBFS (zaokruzeno na 0.1); 0 -> undef (tisina, -inf).
+# A value in the 16-bit scale -> dBFS (rounded to 0.1); 0 -> undef (silence, -inf).
 sub dbfs {
 	my ($v) = @_;
 	return undef unless defined $v && $v > 0;
@@ -111,7 +111,7 @@ sub rms_dbfs {
 	return dbfs(sqrt($sumsq / $n));
 }
 
-# Pakovanje sirovih brojeva u S24_3LE (za testove i generator): (L0, R0, ...) u 24-bitnoj skali.
+# Packing raw numbers into S24_3LE (for tests and the generator): (L0, R0, ...) in the 24-bit scale.
 sub pack_s24 {
 	my (@v) = @_;
 	return join '', map { my $x = $_ < 0 ? $_ + (1 << 24) : $_; pack('Cv', $x & 0xFF, $x >> 8) } @v;

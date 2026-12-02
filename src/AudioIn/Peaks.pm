@@ -1,12 +1,12 @@
 package Plugins::AudioIn::Peaks;
 
-# Pregled talasnog oblika snimka (.peaks): za svaki prozor od WINDOW_MS ms tri broja u 16-bitnoj
-# skali: najveca apsolutna vrednost levog i desnog kanala i RMS oba kanala zajedno.
-# Zapis: 'v3' po prozoru (6 B), bez zaglavlja; trajanje prozora i frekvencija su u .json snimka.
-# Za 10 ms to je 600 B/s (~36 KB po minutu). Cist Perl.
+# Waveform overview of a recording (.peaks): for each window of WINDOW_MS ms three numbers in the 16-bit
+# scale: the largest absolute value of the left and right channel and the RMS of both channels together.
+# Record: 'v3' per window (6 B), no header; the window length and the rate are in the take's .json.
+# For 10 ms that is 600 B/s (~36 KB per minute). Pure Perl.
 #
-# Pisac:  my $p = Plugins::AudioIn::Peaks->new(rate => 96000);  my $bytes = $p->add($s24);  $p->flush
-# Citanje: Plugins::AudioIn::Peaks::parse($bytes) -> [ [maxL, maxR, rms], ... ]
+# Writer:  my $p = Plugins::AudioIn::Peaks->new(rate => 96000);  my $bytes = $p->add($s24);  $p->flush
+# Reading: Plugins::AudioIn::Peaks::parse($bytes) -> [ [maxL, maxR, rms], ... ]
 
 use strict;
 use warnings;
@@ -23,7 +23,7 @@ sub new {
 
 sub window_frames { $_[0]{w} }
 
-# Dodaje stereo S24_3LE blok, vraca zapise za sve zavrsene prozore.
+# Adds a stereo S24_3LE block, returns records for all finished windows.
 sub add {
 	my ($self, $data) = @_;
 	my @v = unpack('(x s<)*', defined $data ? $data : '');
@@ -45,7 +45,7 @@ sub add {
 	return $out;
 }
 
-# Zapis za nepotpun poslednji prozor (na kraju snimka).
+# A record for an incomplete last window (at the end of the recording).
 sub flush {
 	my ($self) = @_;
 	return '' unless $self->{n};

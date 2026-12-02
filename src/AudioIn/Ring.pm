@@ -1,15 +1,15 @@
 package Plugins::AudioIn::Ring;
 
-# Kruzni bafer PCM-a u memoriji (timeshift, pred-snimanje, citaci koji kasne). Cist Perl.
+# Ring buffer of PCM in memory (timeshift, pre-recording, readers that lag behind). Pure Perl.
 #
-# Pozicije su apsolutni brojevi frejmova od otvaranja ulaza (0, 1, 2, ...), ne bajtovi u baferu.
-# head = broj upisanih frejmova; najstariji raspoloziv frejm je tail = max(0, head - capacity).
-# Frejm je fiksne velicine (podrazumevano 6 B: stereo S24_3LE).
+# Positions are absolute frame numbers since the input was opened (0, 1, 2, ...), not bytes in the buffer.
+# head = number of frames written; the oldest available frame is tail = max(0, head - capacity).
+# A frame has a fixed size (6 B by default: stereo S24_3LE).
 #
 # new(frames => N, frame_bytes => 6)
-# write($bytes)              upisuje cele frejmove (ostatak < frame_bytes se cuva za sledeci upis)
-# read($pos, $max) -> ($bytes, $from)   najvise $max frejmova od $pos; $pos ispod tail-a se
-#                                       pomera na tail ($from je stvarni pocetak), iznad head-a -> ''
+# write($bytes)              writes whole frames (a remainder < frame_bytes is kept for the next write)
+# read($pos, $max) -> ($bytes, $from)   at most $max frames from $pos; a $pos below tail is
+#                                       moved to tail ($from is the real start), above head -> ''
 # head, tail, capacity, frame_bytes
 
 use strict;
@@ -19,7 +19,7 @@ sub new {
 	my ($class, %o) = @_;
 	my $fb = $o{frame_bytes} || 6;
 	my $n  = int($o{frames} || 0);
-	die "Ring: frames mora biti > 0\n" unless $n > 0;
+	die "Ring: frames must be > 0\n" unless $n > 0;
 	return bless {
 		fb   => $fb,
 		cap  => $n,
@@ -39,7 +39,7 @@ sub tail {
 	return $t > 0 ? $t : 0;
 }
 
-# Upisuje bajtove; vraca broj upisanih celih frejmova.
+# Writes bytes; returns the number of whole frames written.
 sub write {
 	my ($self, $data) = @_;
 	return 0 unless defined $data && length $data;
@@ -53,7 +53,7 @@ sub write {
 	$self->{part} = substr($data, -$rest) if $rest;
 	return 0 unless $frames;
 
-	# samo poslednjih cap frejmova ima smisla upisati
+	# only the last cap frames are worth writing
 	my $skip = 0;
 	if ($frames > $self->{cap}) {
 		$skip = $frames - $self->{cap};

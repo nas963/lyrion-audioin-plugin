@@ -1,17 +1,17 @@
 package Plugins::AudioIn::Devices;
 
-# Ulazni (capture) uredjaji iz /proc/asound, bez otvaranja uredjaja (zauzeta kartica se i dalje vidi).
-# Cist Perl.
+# Input (capture) devices from /proc/asound, without opening the device (a busy card is still visible).
+# Pure Perl.
 #
 # list(root => '/proc/asound') -> [ {
-#     dev     => 'hw:CARD=Omega,DEV=0',   ime kartice, ne indeks (USB indeks se menja posle restarta)
+#     dev     => 'hw:CARD=Omega,DEV=0',   card name, not index (the USB index changes after a restart)
 #     card    => 1, card_id => 'Omega', card_name => 'Lexicon Omega', device => 0, pcm_name => 'USB Audio',
 #     usb     => 1|0,
-#     formats => ['S16_LE', 'S24_3LE'], rates => [44100, 48000], channels => [2]   (USB: iz streamN;
-#                                                                                   ostalo: prazno = nepoznato)
+#     formats => ['S16_LE', 'S24_3LE'], rates => [44100, 48000], channels => [2]   (USB: from streamN;
+#                                                                                   other: empty = unknown)
 #     label   => 'Lexicon Omega - USB Audio (hw:CARD=Omega,DEV=0)',
 # } ]
-# best_format(\@formats) -> najbolji 24-bitni format koji kartica ima (S24_3LE > S32_LE > S24_LE > S16_LE)
+# best_format(\@formats) -> the best 24-bit format the card has (S24_3LE > S32_LE > S24_LE > S16_LE)
 
 use strict;
 use warnings;
@@ -28,7 +28,7 @@ sub _slurp {
 	return $d;
 }
 
-# /proc/asound/cards -> { indeks => { id, name } }
+# /proc/asound/cards -> { index => { id, name } }
 sub parse_cards {
 	my ($text) = @_;
 	my %c;
@@ -51,7 +51,7 @@ sub parse_pcm {
 	return \@p;
 }
 
-# /proc/asound/cardN/streamM (USB) -> { formats, rates, channels } za Capture deo.
+# /proc/asound/cardN/streamM (USB) -> { formats, rates, channels } for the Capture part.
 sub parse_stream {
 	my ($text) = @_;
 	my (%f, %r, %c);
@@ -63,7 +63,7 @@ sub parse_stream {
 		elsif ($line =~ /^\s+Channels:\s*(\d+)/) { $c{$1} = 1 }
 		elsif ($line =~ /^\s+Rates:\s*(.+)$/) {
 			my $v = $1;
-			if ($v =~ /^(\d+)\s*-\s*(\d+)/) {    # opseg (continuous): ponudi uobicajene unutar njega
+			if ($v =~ /^(\d+)\s*-\s*(\d+)/) {    # range (continuous): offer the usual ones inside it
 				my ($lo, $hi) = ($1, $2);
 				$r{$_} = 1 for grep { $_ >= $lo && $_ <= $hi } @COMMON_RATES;
 			}
@@ -97,7 +97,7 @@ sub list {
 	return \@out;
 }
 
-# `arecord --dump-hw-params` -> { formats, rates, channels } (za kartice bez stream fajla, npr. HDA).
+# `arecord --dump-hw-params` -> { formats, rates, channels } (for cards without a stream file, for example HDA).
 sub parse_hw_params {
 	my ($text) = @_;
 	my (@f, @r, @c);
@@ -120,8 +120,8 @@ sub parse_hw_params {
 	return { formats => \@f, rates => \@r, channels => [ map { $_ + 0 } @c ] };
 }
 
-# Ispituje uredjaj (kratko ga otvara): arecord --dump-hw-params, najvise ~3 s. Zauzet uredjaj -> undef.
-# $run: sub(@argv) -> izlaz (za testove); podrazumevano pokretanje sa rokom.
+# Probes the device (opens it briefly): arecord --dump-hw-params, at most ~3 s. Busy device -> undef.
+# $run: sub(@argv) -> output (for tests); by default a run with a deadline.
 sub probe {
 	my ($dev, %o) = @_;
 	my $arecord = $o{arecord} or return undef;
@@ -170,7 +170,7 @@ sub best_format {
 	return 'S24_3LE';
 }
 
-# Najblize podrzana frekvencija zeljenoj (prvo jednaka, pa najveca manja, pa najmanja veca).
+# The closest supported rate to the wanted one (equal first, then the largest lower, then the smallest higher).
 sub best_rate {
 	my ($rates, $want) = @_;
 	my @r = @{ $rates || [] };

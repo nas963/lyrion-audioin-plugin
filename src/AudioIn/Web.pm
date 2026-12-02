@@ -1,8 +1,8 @@
 package Plugins::AudioIn::Web;
 
-# Web stranica plugina: /plugins/AudioIn/index.html (podaci i komande idu preko JSON-RPC-a)
-# i stavka u Extras meniju klasicnog web-a. Tekstovi: svi tokeni PLUGIN_AUDIOIN_UI_* / _ERR_* idu u
-# stranicu kao JSON (jezik servera), JS koristi t('UI_...').
+# The plugin web page: /plugins/AudioIn/index.html (data and commands go via JSON-RPC)
+# and the item in the Extras menu of the classic web UI. Texts: all PLUGIN_AUDIOIN_UI_* / _ERR_* tokens go into
+# the page as JSON (server language), JS uses t('UI_...').
 
 use strict;
 use warnings;
@@ -58,8 +58,8 @@ sub _stamp {
 	return $m;
 }
 
-# Omot sesije: plugins/AudioIn/cover/<id>[.<bilo sta>][_WxH[_m]].jpg (Material dodaje sufiks velicine).
-# Tacka posle id-a prekida ime koje trazi LMS-ov resizer, isto kao kod AudioCD-a.
+# Session cover: plugins/AudioIn/cover/<id>[.<anything>][_WxH[_m]].jpg (Material adds a size suffix).
+# The dot after the id breaks the name that the LMS resizer looks for, the same as with AudioCD.
 use constant COVER_RE => qr{^plugins/AudioIn/cover/(\d{8}-\d{6}(?:-\d+)?)(?:\.\d+)?(?:_[0-9]{1,4}x[0-9]{1,4}(?:_[a-z])?)?\.jpg\z};
 
 sub cover_file {
@@ -91,8 +91,8 @@ sub init {
 	my $generic = File::Spec->catfile($DIR, 'HTML', 'EN', 'plugins', 'AudioIn', 'audioin-icon.png');
 	Slim::Web::Pages->addRawDownload(COVER_RE, sub { cover_file($_[0], $sessions) // $generic },
 		sub { cover_file($_[0], $sessions) ? 'image/jpeg' : 'image/png' });
-	# Ikonica: LMS ne servira staticki .png iz foldera plugina bez sufiksa velicine (sa sufiksom ga
-	# smanjuje resizer); ova ruta pokriva oba oblika (audioin-icon.png, audioin-icon_WxH[_m].png).
+	# Icon: LMS does not serve a static .png from the plugin folder without a size suffix (with a suffix the
+	# resizer shrinks it); this route covers both forms (audioin-icon.png, audioin-icon_WxH[_m].png).
 	Slim::Web::Pages->addRawDownload(qr{^plugins/AudioIn/audioin-icon(?:_[0-9]{1,4}x[0-9]{1,4}(?:_[a-z])?)?\.png\z},
 		sub { $generic }, 'image/png');
 	Slim::Web::Pages->addPageLinks('plugins', { PLUGIN_AUDIOIN => PAGE });
