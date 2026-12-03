@@ -29,6 +29,13 @@
     <div class="row">
       <button id="b-open" data-tip="UI_TIP_OPEN" data-t="UI_OPEN"></button>
       <button id="b-close" data-tip="UI_TIP_CLOSE" data-t="UI_CLOSE" class="ghost"></button>
+      <span class="grow"></span>
+      <label for="in-eq" class="muted" data-tip="UI_TIP_EQ" data-t="UI_EQ"></label>
+      <select id="in-eq" data-tip="UI_TIP_EQ">
+        <option value="off" data-t="UI_EQ_OFF"></option>
+        <option value="riaa" data-t="UI_EQ_RIAA"></option>
+        <option value="riaa_iec" data-t="UI_EQ_RIAA_IEC"></option>
+      </select>
     </div>
   </section>
 
@@ -36,6 +43,12 @@
     <h2 id="ls-h" data-tip="UI_TIP_LISTEN_CARD" data-t="UI_LISTEN"></h2>
     <div class="row">
       <label><span data-t="UI_PLAYER"></span> <select id="player" data-tip="UI_TIP_PLAYER"></select></label>
+      <span class="vol" data-tip="UI_TIP_VOLUME">
+        <button id="vol-down" class="flat" aria-label="volume down"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M5 9v6h4l5 5V4L9 9H5zm11.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.47 4.47 0 0 0 16.5 12z"/></svg></button>
+        <input type="range" id="vol" min="0" max="100" step="1" aria-label="volume">
+        <button id="vol-up" class="flat" aria-label="volume up"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/></svg></button>
+        <span id="vol-v" class="muted"></span>
+      </span>
       <button id="b-listen" data-tip="UI_TIP_LISTEN" class="primary" data-t="UI_LISTEN"></button>
       <button id="b-live" data-tip="UI_TIP_LIVE" data-t="UI_LIVE" class="ghost"></button>
     </div>

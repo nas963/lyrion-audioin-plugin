@@ -118,9 +118,22 @@
     return rpc(player, ['audioin'].concat(args)).then(function (r) {
       busy = false;
       msg(r.error ? errText(r) : '');
-      return refresh();
-    }, function () { busy = false; msg(t('ERR_FAILED')); });
+      return refresh().then(function () { return r; });
+    }, function () { busy = false; msg(t('ERR_FAILED')); return { error: 'failed' }; });
   }
+
+  // a spinner on the button while a slow command runs; with `until` it stays until that state is reached
+  // (the input opens in the background: the card can take a few seconds), at most 15 s
+  function spin(btn, p, until) {
+    btn.classList.add('busy');
+    var t0 = Date.now();
+    var stop = function () { btn.classList.remove('busy'); };
+    p.then(function check(r) {
+      if ((r && r.error) || !until || until() || Date.now() - t0 > 15000) return stop();
+      setTimeout(function () { refresh().then(function () { check(); }); }, 400);
+    }, stop);
+  }
+  var inputOpen = function () { return !!(state && state.input && state.input.open); };
 
   function fmtTime(s) {
     s = Math.max(0, Math.floor(s || 0));
@@ -169,6 +182,7 @@
     if (open) {
       info.push((inp.src === 'file' ? 'test: ' + (inp.path || '') : (inp.dev || '')));
       if (inp.rate) info.push('24 bit / ' + (inp.rate / 1000) + ' kHz');
+      if (s.config && s.config.riaa && s.config.riaa !== 'off') info.push(t(s.config.riaa === 'riaa' ? 'UI_EQ_RIAA' : 'UI_EQ_RIAA_IEC'));
       info.push(t('UI_BUFFERED') + ' ' + fmtTime(inp.buffered));
       info.push(t('UI_LISTENERS') + ': ' + (s.listeners || 0));
     }
@@ -176,6 +190,8 @@
     $('in-info').textContent = info.join(' · ');
     $('b-open').disabled = open || !s.helper;
     $('b-close').disabled = !open || !!rec;
+    if (document.activeElement !== $('in-eq')) $('in-eq').value = (s.config && s.config.riaa) || 'off';
+    $('in-eq').disabled = !!rec;
 
     var lags = inp.lags || [];
     $('ls-info').textContent = lags.length ? lags.map(function (l) { return '−' + fmtTime(l) + ' ' + t('UI_BEHIND'); }).join(', ') : '';
@@ -272,12 +288,43 @@
       var wasOpen = state && state.input && state.input.open;
       state = r;
       render();
+      loadVolume();
       renderExport(state.export);
       if (state.input && state.input.open && !wasOpen) meterLoop();
       var fast = state.rec || (state.input && state.input.open) || (state.export && state.export.running);
       refreshTimer = setTimeout(refresh, fast ? 1000 : 5000);
     }, function () { refreshTimer = setTimeout(refresh, 5000); });
   }
+
+  // volume of the chosen player (the standard LMS mixer command); a negative value means muted
+  var volTimer = null, volBusy = false;
+  function loadVolume() {
+    var pid = $('player').value;
+    if (!pid || volBusy || document.activeElement === $('vol')) return;
+    rpc(pid, ['mixer', 'volume', '?']).then(function (r) {
+      if (volBusy || document.activeElement === $('vol')) return;
+      var v = parseInt(r._volume, 10);
+      if (isNaN(v)) return;
+      $('vol').value = Math.abs(v);
+      $('vol-v').textContent = v < 0 ? t('UI_MUTED') : Math.abs(v);
+    });
+  }
+  function setVolume(v) {
+    v = Math.max(0, Math.min(100, Math.round(v)));
+    $('vol').value = v;
+    $('vol-v').textContent = v;
+    clearTimeout(volTimer);
+    volBusy = true;
+    volTimer = setTimeout(function () {
+      var pid = $('player').value;
+      if (!pid) { volBusy = false; return; }
+      rpc(pid, ['mixer', 'volume', v]).then(function () { volBusy = false; }, function () { volBusy = false; });
+    }, 120);
+  }
+  $('player').addEventListener('change', loadVolume);
+  $('vol').oninput = function () { setVolume(+this.value); };
+  $('vol-down').onclick = function () { setVolume(+$('vol').value - 2); };
+  $('vol-up').onclick = function () { setVolume(+$('vol').value + 2); };
 
   function loadPlayers() {
     rpc('', ['players', 0, 100]).then(function (r) {
@@ -290,6 +337,7 @@
         if (p.playerid === data.player) o.selected = true;
         sel.appendChild(o);
       });
+      loadVolume();
     });
   }
 
@@ -317,10 +365,11 @@
   }
 
   // ---------- buttons ----------
-  $('b-open').onclick = function () { cmd(['open']); };
+  $('b-open').onclick = function () { spin(this, cmd(['open']), inputOpen); };
+  $('in-eq').onchange = function () { var v = this.value; this.blur(); cmd(['eq', 'mode:' + v]); };
   $('b-close').onclick = function () { cmd(['close']); };
-  $('b-listen').onclick = function () { cmd(['listen'], true); };
-  $('b-live').onclick = function () { cmd(['listen'], true); };
+  $('b-listen').onclick = function () { spin(this, cmd(['listen'], true)); };
+  $('b-live').onclick = function () { spin(this, cmd(['listen'], true)); };
   $('b-rec').onclick = function () { cmd(['rec_start', 'part:' + $('part').value]).then(loadSessions); };
   $('b-pause').onclick = function () { cmd([state && state.rec && state.rec.state === 'paused' ? 'rec_resume' : 'rec_pause']); };
   $('b-marker').onclick = function () { cmd(['marker'], true); };

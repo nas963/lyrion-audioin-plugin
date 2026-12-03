@@ -31,6 +31,7 @@ our %DEFAULTS = (
 	ripsDir      => '',
 	libraryDir   => '',
 	resTag       => 1,           # [24-96] in the album folder name
+	riaa         => 'off',       # EXPERIMENTAL software phono EQ: off | riaa | riaa_iec (Riaa.pm)
 );
 
 # Reads a KEY=value file (shell style). A missing file gives {}. Values are character strings

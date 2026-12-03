@@ -14,6 +14,7 @@ album straight into your music library.
 - [The track editor](#the-track-editor)
 - [Export, move to library, delete](#export-move-to-library-delete)
 - [Control from a phone or a remote](#control-from-a-phone-or-a-remote)
+- [Experimental: software phono EQ (RIAA)](#experimental-software-phono-eq-riaa)
 - [Settings](#settings)
 - [Tips](#tips)
 - [Troubleshooting](#troubleshooting)
@@ -71,6 +72,7 @@ Choose a **player** and press **Listen**. The player plays the input live, a few
 - **Pause is a real pause (timeshift).** While the player is paused the input keeps being recorded into a
   buffer (10 minutes by default). Play continues exactly where it stopped, not live.
 - **Back to live** drops the delay and jumps to the current input.
+- The volume slider next to the player sets that player's volume (the same as its own controls).
 - Several players can listen at the same time, also while you record.
 
 ## Digitizing a record or a cassette, step by step
@@ -167,6 +169,27 @@ folder.
 The **Audio In** menu in the apps (Material Skin, iPeng, Squeezer, ...) has Listen, Back to live, Record,
 New track (marker), Pause, Stop and Next side, so a record can be recorded and marked from the listening chair.
 Material Skin also gets an **Audio In** item on its home screen that opens the plugin page.
+
+## Experimental: software phono EQ (RIAA)
+
+For a turntable connected to the card **without a phono preamp**. The **Phono EQ** choice in the Input card applies
+the RIAA playback curve in software, right after the card, so listening, the meter and recordings all get the
+corrected sound. **RIAA + rumble filter** also cuts below about 20 Hz (the IEC curve).
+
+This is experimental, and the hardware limits are real:
+
+- A cartridge gives only a few millivolts. The card input must add about **40 dB of clean gain**: a quiet
+  mic or instrument preamp, ideally with a 47 kOhm load for an MM cartridge. A normal line input is far too weak,
+  and a noisy preamp stays noisy. A dedicated phono preamp will usually sound better.
+- The flat signal has much stronger treble and clicks than an equalized one: keep the input gain lower than usual
+  and watch the meter.
+- It is pure Perl and costs CPU: about 20% of one core at 44.1 kHz on a small Intel machine, roughly twice that
+  at 96 kHz.
+- It cannot be changed while recording, and the recording keeps the corrected sound (the curve cannot be
+  changed afterwards).
+
+Leave it **Off** with a phono preamp, a cassette deck or any other line source, or the sound gets dull and boomy.
+A change is heard after the listening delay (a few seconds), like any other change at the input.
 
 ## Settings
 

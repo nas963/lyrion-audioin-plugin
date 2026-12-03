@@ -218,7 +218,7 @@ sub initPlugin {
 			};
 			_timer(0.2, $go);
 		});
-	}, qw(source device format rate channels leftChannel rightChannel testFile));
+	}, qw(source device format rate channels leftChannel rightChannel testFile riaa));
 
 	require Plugins::AudioIn::Settings;
 	Plugins::AudioIn::Settings->new;
@@ -239,6 +239,7 @@ sub initPlugin {
 	my %cmd = (
 		status         => [ 0, 1, 1, \&_cli_status ],
 		open           => [ 0, 0, 1, \&_cli_open ],
+		eq             => [ 0, 0, 1, \&_cli_eq ],
 		close          => [ 0, 0, 1, \&_cli_close ],
 		listen         => [ 0, 0, 1, \&_cli_listen ],
 		meter          => [ 0, 1, 1, \&_cli_meter ],
@@ -330,13 +331,25 @@ sub _cli_status {
 	my $snap = $STATE->snapshot;
 	$snap->{export} = $EXPORT->snapshot;
 	$snap->{config} = { source => $prefs->get('source'), device => $prefs->get('device'), rate => $prefs->get('rate'),
-		testFile => $prefs->get('testFile'), ripsDir => _rips_dir() };
+		testFile => $prefs->get('testFile'), ripsDir => _rips_dir(), riaa => $prefs->get('riaa') || 'off' };
 	$request->addResult($_ => $snap->{$_}) for keys %$snap;
 	$request->setStatusDone;
 	return;
 }
 
 sub _cli_open  { my ($r) = @_; _simple($r, $STATE->open_input) }
+
+# EXPERIMENTAL software phono EQ (Riaa.pm): audioin eq mode:off|riaa|riaa_iec. An open input is reopened with it
+# (prefs change handler); not while recording, so one recording never mixes two curves.
+sub _cli_eq {
+	my ($request) = @_;
+	my $mode = _param($request, 'mode') // '';
+	return _done($request, 0, { error => 'bad_eq' }) unless grep { $_ eq $mode } qw(off riaa riaa_iec);
+	return _done($request, 0, { error => 'eq_recording' }) if $STATE->{rec};
+	$prefs->set('riaa', $mode);
+	$log->info("software phono EQ: $mode");
+	return _done($request, 1, undef);
+}
 sub _cli_close { my ($r) = @_; _simple($r, $STATE->close_input) }
 
 sub _cli_meter {

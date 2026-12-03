@@ -173,10 +173,16 @@ sub cmd_open {
 	}
 	$self->{rate} = $src->{rate};
 	$self->{src} = $src;
+	# EXPERIMENTAL software phono EQ for a turntable without a preamp (Riaa.pm); an error leaves the input flat
+	if (($c->{eq} // 'off') ne 'off') {
+		$src->{eq} = eval { require Plugins::AudioIn::Riaa; Plugins::AudioIn::Riaa->new(rate => $src->{rate}, mode => $c->{eq}) };
+		$self->emit(ev => 'warn', msg => "eq $c->{eq}: " . ($@ || '?')) unless $src->{eq};
+	}
 	$src->{t0} = $self->{now}->();
 	$src->{fed} = 0;
 	$self->emit(ev => 'opened', src => $src->{kind}, rate => $src->{rate}, fmt => $src->{fmt},
 		channels => $src->{channels}, dev => $src->{dev}, path => $src->{path}, epoch => $self->{epoch},
+		eq => $src->{eq} ? $src->{eq}{mode} : 'off',
 		head => $self->{ring}->head, ring_sec => $self->{ring_sec});
 	return;
 }
@@ -298,6 +304,7 @@ sub _ingest {
 	my ($self, $bytes) = @_;
 	my $s24 = $self->{src}{conv}->($bytes);
 	return unless length $s24;
+	($s24) = $self->{src}{eq}->process($s24) if $self->{src}{eq};
 	$self->{ring}->write($s24);
 	if ($self->{meter}{until} > $self->{now}->()) {
 		my $l = Plugins::AudioIn::Pcm::levels($s24);

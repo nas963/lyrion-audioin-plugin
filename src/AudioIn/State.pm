@@ -63,12 +63,13 @@ sub open_cmd {
 	my $src = $self->_pref('source') || 'alsa';
 	if ($src eq 'file') {
 		my $f = $self->_pref('testFile');
-		return { cmd => 'open', src => 'file', path => $f, loop => 1 };
+		return { cmd => 'open', src => 'file', path => $f, loop => 1, eq => $self->_pref('riaa') || 'off' };
 	}
 	return {
 		cmd => 'open', src => 'alsa', dev => $self->_pref('device'), fmt => $self->_pref('format'),
 		rate => $self->_pref('rate') + 0, channels => $self->_pref('channels') + 0,
 		left => $self->_pref('leftChannel') + 0, right => $self->_pref('rightChannel') + 0,
+		eq => $self->_pref('riaa') || 'off',
 	};
 }
 

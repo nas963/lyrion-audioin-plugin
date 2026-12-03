@@ -941,3 +941,39 @@ PLUGIN_AUDIOIN_ERR_BUSY_EXPORT
 PLUGIN_AUDIOIN_UI_PART_WAITING
 	EN	not recorded yet (%s tracks from the release)
 	SR	još nije snimljeno (%s pesama iz izdanja)
+
+PLUGIN_AUDIOIN_UI_EQ
+	EN	Phono EQ
+	SR	Phono korekcija
+
+PLUGIN_AUDIOIN_UI_TIP_EQ
+	EN	Only for a turntable connected to the card WITHOUT a phono preamp. The card input must give about 40 dB of clean gain (a quiet mic/instrument preamp, ideally a 47 kOhm load for an MM cartridge); a normal line input is far too weak and noisy. The RIAA playback curve is then applied in software, before listening, the meter and recording. Keep the input gain lower than usual: the flat signal has much stronger treble and clicks. Leave it Off with a phono preamp, a cassette deck or any other line source, or the sound gets dull and boomy. The rumble filter also cuts below about 20 Hz. Costs CPU: about half a core at 96 kHz. Cannot be changed while recording.
+	SR	Samo za gramofon priključen na karticu BEZ phono pretpojačala. Ulaz kartice mora da da oko 40 dB čistog pojačanja (tih mikrofonski/instrumentalni pretpojačavač, idealno opterećenje 47 kOhm za MM zvučnicu); običan linijski ulaz je preslab i previše šumi. RIAA kriva se tada primenjuje softverski, pre slušanja, merača i snimanja. Pojačanje ulaza drži niže nego inače: ravan signal ima mnogo jače visoke tonove i klikove. Sa phono pretpojačalom, kasetofonom ili drugim linijskim izvorom ostavi Isključeno, inače zvuk postaje mutan i bubnjav. Filter tutnjave dodatno seče ispod oko 20 Hz. Troši procesor: oko pola jezgra na 96 kHz. Ne menja se tokom snimanja.
+
+PLUGIN_AUDIOIN_UI_EQ_OFF
+	EN	Off (line source or phono preamp)
+	SR	Isključeno (linijski izvor ili phono pretpojačalo)
+
+PLUGIN_AUDIOIN_UI_EQ_RIAA
+	EN	RIAA (experimental)
+	SR	RIAA (eksperimentalno)
+
+PLUGIN_AUDIOIN_UI_EQ_RIAA_IEC
+	EN	RIAA + rumble filter (experimental)
+	SR	RIAA + filter tutnjave (eksperimentalno)
+
+PLUGIN_AUDIOIN_ERR_EQ_RECORDING
+	EN	Phono EQ cannot be changed while recording. Stop the recording first.
+	SR	Phono korekcija ne može da se menja tokom snimanja. Prvo zaustavi snimanje.
+
+PLUGIN_AUDIOIN_ERR_BAD_EQ
+	EN	Unknown phono EQ mode.
+	SR	Nepoznat režim phono korekcije.
+
+PLUGIN_AUDIOIN_UI_TIP_VOLUME
+	EN	Volume of the chosen player (the same as in the player's own controls). Players with fixed volume ignore it.
+	SR	Jačina zvuka izabranog plejera (ista kao u kontrolama samog plejera). Plejeri sa fiksnom jačinom je ignorišu.
+
+PLUGIN_AUDIOIN_UI_MUTED
+	EN	muted
+	SR	utišan
