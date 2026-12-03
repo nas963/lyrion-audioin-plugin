@@ -250,6 +250,9 @@ sub initPlugin {
 		next_part      => [ 0, 0, 1, sub { my ($ok, $err, $p) = $STATE->next_part; _done($_[0], $ok, $err, part => $p) } ],
 		marker         => [ 0, 0, 1, \&_cli_marker ],
 		session_new    => [ 0, 0, 1, \&_cli_session_new ],
+		take_move      => [ 0, 0, 1, \&_cli_take_move ],
+		take_delete    => [ 0, 0, 1, \&_cli_take_delete ],
+		session_delete => [ 0, 0, 1, \&_cli_session_delete ],
 		session_select => [ 0, 0, 1, \&_cli_session_select ],
 		session_edit   => [ 0, 0, 1, \&_cli_session_edit ],
 		sessions       => [ 0, 1, 1, \&_cli_sessions ],
@@ -435,6 +438,30 @@ sub _cli_session_new {
 	my %o = map { my $v = _param($request, $_); defined $v ? ($_ => $v) : () } qw(type artist album year);
 	my ($ok, $err, $s) = $STATE->session_new(%o);
 	_done($request, $ok, $err, id => $s ? $s->{id} : undef);
+}
+
+sub _cli_take_move {
+	my ($request) = @_;
+	return _done($request, 0, { error => 'recording' }) if $STATE->{rec};
+	my ($ok, $err) = $EDITOR->move_take(_param($request, 'id'), _param($request, 'take'), _param($request, 'part'));
+	$STATE->_changed if $ok;
+	_done($request, $ok, $err);
+}
+
+sub _cli_take_delete {
+	my ($request) = @_;
+	my $id = _param($request, 'id');
+	return _done($request, 0, { error => 'busy_export' }) if $EXPORT->busy && ($EXPORT->snapshot->{session} // '') eq ($id // '');
+	_simple($request, $STATE->take_delete($id, _param($request, 'take')));
+}
+
+sub _cli_session_delete {
+	my ($request) = @_;
+	my $id = _param($request, 'id');
+	return _done($request, 0, { error => 'busy_export' }) if $EXPORT->busy && ($EXPORT->snapshot->{session} // '') eq ($id // '');
+	my ($ok, $err) = $STATE->session_delete($id);
+	$log->info("album $id deleted") if $ok;
+	_done($request, $ok, $err);
 }
 
 sub _cli_session_select {
@@ -699,12 +726,16 @@ sub _json_get {
 }
 
 # A retry when MusicBrainz is busy (it often returns "server busy").
+# MusicBrainz often answers 503 when it is overloaded (even at one request per second): up to 6 tries, waiting
+# a little longer each time (2, 3, 4, 6, 8 s, about 25 s in all) before "busy" is reported.
+my @MB_BACKOFF = (2, 3, 4, 6, 8);
 sub _json_get_retry {
-	my ($url, $cb, $tries) = @_;
-	$tries //= 3;
+	my ($url, $cb, $try) = @_;
+	$try //= 0;
 	_json_get($url, sub {
 		my ($j, $err) = @_;
-		return _timer(2, sub { _json_get_retry($url, $cb, $tries - 1) }) if $err && $err eq 'mb_busy' && $tries > 1;
+		return _timer($MB_BACKOFF[$try], sub { _json_get_retry($url, $cb, $try + 1) })
+			if $err && $err eq 'mb_busy' && $try < @MB_BACKOFF;
 		$cb->($j, $err);
 	});
 	return;
@@ -718,14 +749,28 @@ sub _cli_mb_search {
 	my $url = Plugins::AudioIn::Metadata::search_url($artist, $album, catno => _param($request, 'catno'),
 		barcode => _param($request, 'barcode'));
 	return _done($request, 0, { error => 'mb_no_query' }) unless $url;
+	my $fuzzy = Plugins::AudioIn::Metadata::search_url($artist, $album, catno => _param($request, 'catno'),
+		barcode => _param($request, 'barcode'), fuzzy => 1);
 	$request->setStatusProcessing;
+	my $type = $s ? $s->{type} : $prefs->get('sourceType');
+	my $reply = sub {
+		my ($list, $was_fuzzy) = @_;
+		$request->addResult(ok => 1);
+		$request->addResult(fuzzy => 1) if $was_fuzzy;
+		$request->addResult(releases => [ @$list[ 0 .. ($#$list < 24 ? $#$list : 24) ] ]);
+		$request->setStatusDone;
+	};
 	_json_get_retry($url, sub {
 		my ($j, $err) = @_;
 		return _done($request, 0, { error => $err }) if $err;
-		my $list = Plugins::AudioIn::Metadata::parse_search($j, $s ? $s->{type} : $prefs->get('sourceType'));
-		$request->addResult(ok => 1);
-		$request->addResult(releases => [ @$list[ 0 .. ($#$list < 24 ? $#$list : 24) ] ]);
-		$request->setStatusDone;
+		my $list = Plugins::AudioIn::Metadata::parse_search($j, $type);
+		return $reply->($list) if @$list || $fuzzy eq $url;
+		# nothing with the exact names: once more, forgiving small spelling mistakes
+		_json_get_retry($fuzzy, sub {
+			my ($j2, $err2) = @_;
+			return $reply->($list) if $err2;
+			$reply->(Plugins::AudioIn::Metadata::parse_search($j2, $type), 1);
+		});
 	});
 	return;
 }

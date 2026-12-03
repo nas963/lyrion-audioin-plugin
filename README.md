@@ -47,6 +47,15 @@ You need the script only once. It also adds the repository
 `https://nas963.github.io/lyrion-audioin-plugin/repo.xml` to Lyrion, so from then on Lyrion updates the plugin
 itself, like any other (Settings → Plugins).
 
+**Without the script:** in Settings → Plugins add the repository
+`https://nas963.github.io/lyrion-audioin-plugin/repo.xml` at the bottom of the page, enable AudioIn and restart
+Lyrion. Then, once on the server:
+
+```
+sudo apt install alsa-utils flac
+sudo usermod -aG audio squeezeboxserver && sudo systemctl restart lyrionmusicserver
+```
+
 The plugin page is **Extras → Audio In** in the classic web interface, an **Audio In** item on the Material Skin
 home screen, or directly `http://<server>:9000/plugins/AudioIn/index.html`.
 
@@ -67,7 +76,8 @@ selected, the gain is all the way down, or the cable goes into an input the card
 ## Listening
 
 Choose a **player** and press **Listen**. The player plays the input live, a few seconds behind it (the
-*listening delay*, 3 s by default, plus the player's own buffer).
+*listening delay*, 3 s by default, plus the player's own buffer). While the player plays the input the button
+reads **Stop**; it stops the player (a recording goes on).
 
 - **Pause is a real pause (timeshift).** While the player is paused the input keeps being recorded into a
   buffer (10 minutes by default). Play continues exactly where it stopped, not live.
@@ -86,7 +96,10 @@ turntable and press buttons between tracks.
 2. **MusicBrainz (optional, recommended).** Press **Find on MusicBrainz** and **Use** the release you have
    (vinyl releases are listed first; the catalog number from the sleeve helps you pick the right one). The
    plugin takes the track titles, the sides and track lengths, and the cover. You can do this now or after
-   recording: recorded sides are analyzed again when a release is applied.
+   recording: recorded sides are analyzed again when a release is applied. If nothing matches the names exactly,
+   close matches are shown (small spelling mistakes are forgiven), and when MusicBrainz is busy the plugin
+   keeps trying for about 25 seconds. The release's track list is then shown in the Album card, side by side
+   (A | B), with each side marked recorded or not.
 3. **Record side A.** Choose the side in **Side / part** and press **Record**, then lower the needle (or press
    play on the deck). The 5 seconds before the click are included, so the start is never lost. Listen on a
    player while recording if you like.
@@ -99,6 +112,12 @@ turntable and press buttons between tracks.
 5. **Check the tracks.** When a side is stopped the plugin suggests the tracks. Open them with **Edit tracks**
    (see [the track editor](#the-track-editor)), correct what is needed and press **Save tracks**.
 6. **Export** and **Move to library** (see [below](#export-move-to-library-delete)).
+
+Each recording has its own row in the Album card: **Edit tracks**, the **side** it belongs to, and **Delete**.
+If a recording was made under another name than the release uses (for example part "1" of an "Other" album,
+before the release was chosen), choose the right side there and the release's tracks and titles are applied to
+it. When a release with sides A/B is applied, such recordings move to the free sides by themselves (1 to A,
+2 to B). **New album** starts an empty album; it is not possible while recording.
 
 How the tracks are found: the plugin measures the noise floor of the side (lead-in groove, run-out, gaps), and
 every pause of at least 1 s below it is a candidate boundary (clicks and quiet passages inside a track do not
@@ -160,6 +179,9 @@ and renamed when complete, so Lyrion never sees half an album. Lyrion then scans
 **Delete** (next to an export that is still in the recordings folder) removes the exported files to free space.
 The recording itself stays, so the album can be exported again. Albums that are already in the library are never
 deleted by the plugin.
+
+**Delete** next to a recording removes that recording, and **Delete** next to an album in the Recordings list
+removes the album with all its recordings (both ask first). Exported albums and the library are not touched.
 
 The recordings of each album (one FLAC per side) are kept in the hidden `.sessions` folder in the recordings
 folder.

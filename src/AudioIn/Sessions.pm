@@ -175,6 +175,34 @@ sub add_take {
 
 sub cover_path { my ($self, $s) = @_; return $self->_sdir($s->{id}) . '/cover.jpg' }
 
+# Deletes one take: its entry and its files (.flac, .json, .peaks and anything else named <take>.*). -> 1 | 0
+sub delete_take {
+	my ($self, $s, $name) = @_;
+	return 0 unless defined $name && $name =~ /\A[\w.-]+\z/ && $name !~ /\.\./;
+	my $found;
+	for my $p (@{ $s->{parts} || [] }) {
+		my $n = @{ $p->{takes} || [] };
+		$p->{takes} = [ grep { $_->{name} ne $name } @{ $p->{takes} || [] } ];
+		$found = 1 if @{ $p->{takes} } != $n;
+	}
+	return 0 unless $found;
+	my $dir = $self->_sdir($s->{id});
+	if (opendir(my $dh, $dir)) {
+		unlink map { "$dir/$_" } grep { /\A\Q$name\E\./ } readdir $dh;
+		closedir $dh;
+	}
+	return $self->save($s);
+}
+
+# Deletes a whole album (session): its recordings and data. Exported albums and the library are not touched.
+sub delete_session {
+	my ($self, $id) = @_;
+	return 0 unless valid_id($id) && -d $self->_sdir($id);
+	require File::Path;
+	File::Path::remove_tree($self->_sdir($id));
+	return -d $self->_sdir($id) ? 0 : 1;
+}
+
 sub take_path {
 	my ($self, $s, $take) = @_;
 	return $self->_sdir($s->{id}) . "/$take->{file}";

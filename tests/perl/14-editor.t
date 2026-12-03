@@ -69,4 +69,29 @@ like($tk->{tracks}[0]{mbid} // '', qr/^[0-9a-f-]{36}\z/, 'recording id');
 ok($s2->{parts}[1]{mb_tracks}, 'side B waits for a take with the tracks ready');
 ($ok) = $ed->set_tracks($s->{id}, 'A-1', $tk->{tracks});
 is($ses->get($s->{id})->{parts}[0]{takes}[0]{tracks}[0]{mbid}, $tk->{tracks}[0]{mbid}, 'mbid stays after saving the edits');
+# a recording made as part "1" (type other) moves to side A when a lettered release is applied
+{
+	my ($o) = $ses->create(type => 'other');
+	my $od = $ses->dir . "/$o->{id}";
+	for my $ext (qw(peaks flac json)) {
+		open(my $f, '>:raw', "$od/1-1.$ext") or die;
+		print $f ($ext eq 'peaks' ? do { my $pp = Plugins::AudioIn::Peaks->new(rate => 8000); $pp->add($rec->{pcm}) . $pp->flush }
+			: $ext eq 'json' ? qq({"frames":$rec->{frames},"rate":8000,"markers":[]}) : '');
+		close $f;
+	}
+	$ses->add_take($o, '1', name => '1-1', ok => 1);
+	my ($ok2, $err2, $res2) = $ed->apply_release($o->{id}, $rel);
+	ok($ok2, 'release applied to an "other" album');
+	my $o2 = $ses->get($o->{id});
+	is_deeply([ map { $_->{name} } @{ $ses->part($o2, 'A')->{takes} } ], ['1-1'], 'take 1-1 moved to side A');
+	is(scalar @{ $ses->part($o2, '1')->{takes} }, 0, 'part 1 is empty');
+	is_deeply($res2->{analyzed}, ['1-1'], 'and analyzed with side A tracks');
+	($ok2) = $ed->move_take($o->{id}, '1-1', 'B');
+	ok($ok2, 'moved by hand to B');
+	$o2 = $ses->get($o->{id});
+	is_deeply([ map { $_->{name} } @{ $ses->part($o2, 'B')->{takes} } ], ['1-1'], 'now on side B');
+	my (undef, $e3) = $ed->move_take($o->{id}, '1-1', '');
+	is($e3->{error}, 'bad_part', 'no part name: refused');
+}
+
 done_testing;

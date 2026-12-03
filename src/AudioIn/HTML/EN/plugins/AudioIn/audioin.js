@@ -87,7 +87,7 @@
   adoptMaterial();
   window.addEventListener('load', adoptMaterial);    // Material copies its variables only after loading
 
-  var partsKey = null, formKey, sessionsById = {};
+  var partsKey = null, formKey, formDirty = false, sessionsById = {};
   var state = null, busy = false, players = [], peakHold = [null, null], peakAt = [0, 0];
 
   function rpc(player, cmd) {
@@ -98,12 +98,25 @@
   }
 
   // msg(text, 'ok'|'err'|undefined) at the top of the page
-  function msg(text, kind) {
-    var m = $('msg');
-    m.textContent = text || '';
-    m.className = 'msg' + (kind ? ' ' + kind : text ? ' err' : '');
-    m.hidden = !text;
+  // a message box: a success goes away by itself after a few seconds (unless it carries a button, like
+  // "Move to library" after an export); an error stays until it is closed with its X
+  function showMsg(el, text, kind) {
+    clearTimeout(el._timer);
+    el.textContent = text || '';
+    el.className = 'msg' + (kind ? ' ' + kind : '');
+    el.hidden = !text;
+    if (!text) return;
+    if (kind === 'err') {
+      var x = document.createElement('button');
+      x.type = 'button'; x.className = 'msg-x'; x.textContent = '×'; x.title = t('UI_CLOSE_MSG'); x.setAttribute('aria-label', x.title);
+      x.onclick = function () { el.hidden = true; };
+      el.appendChild(x);
+    }
+    else {    // success: 6 s; a plain notice (progress, preview): 10 s, it is usually replaced before that
+      el._timer = setTimeout(function () { if (!el.querySelector('button')) el.hidden = true; }, kind === 'ok' ? 6000 : 10000);
+    }
   }
+  function msg(text, kind) { showMsg($('msg'), text, kind || (text ? 'err' : '')); }
 
   function errText(r) {
     if (!r || !r.error) return '';
@@ -200,6 +213,7 @@
     // recording
     var recState = rec ? rec.state : null;
     $('b-rec').disabled = !!rec || !s.helper;
+    $('b-new').disabled = !!rec;
     $('b-pause').disabled = !rec || recState === 'stopping';
     $('b-pause').textContent = recState === 'paused' ? t('UI_RESUME') : t('UI_PAUSE');
     $('b-marker').disabled = !rec || recState !== 'rec';
@@ -231,8 +245,10 @@
     // session: form (does not touch a field the user is editing)
     // without a current album the fields are emptied (old values would look like an album that is not there)
     var sesKey = ses ? ses.id : null;
-    if (sesKey !== formKey || (ses && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT')) {
+    // typed but not saved values stay until Save / New album / another album (formDirty)
+    if (sesKey !== formKey || (ses && !formDirty && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT')) {
       formKey = sesKey;
+      formDirty = false;
       var m = ses ? ses.meta || {} : {};
       if (ses) $('s-type').value = ses.type || 'vinyl';
       $('s-artist').value = m.artist || '';
@@ -240,20 +256,18 @@
       $('s-year').value = m.year || '';
     }
     var parts = $('parts');
-    var key = JSON.stringify([ses ? ses.parts : null, cur]);
+    var key = JSON.stringify([ses ? ses.parts : null, cur, !!rec]);
     if (key === partsKey) return;    // drawn only when it changes (the buttons do not flicker)
     partsKey = key;
     parts.innerHTML = '';
-    // a part without recordings is shown only when it is the selected one or the release has tracks for it
-    // (the other default parts are still offered in the part choice above)
-    if (ses) ses.parts.forEach(function (p) {
-      if (!p.takes.length && p.name !== cur && !p.mb_tracks) return;
-      var div = document.createElement('div'); div.className = 'part';
-      var b = document.createElement('b'); b.textContent = p.name; div.appendChild(b);
-      if (!p.takes.length) div.appendChild(document.createTextNode(' ' + (p.mb_tracks ? t('UI_PART_WAITING', [p.mb_tracks]) : t('UI_NONE'))));
+    var takesBox = $('takes');
+    takesBox.innerHTML = '';
+    if (!ses) return;
+    // 1) the recordings, one row each: side, length, Edit tracks, side choice, Delete
+    ses.parts.forEach(function (p) {
       p.takes.forEach(function (tk) {
         var x = document.createElement('div'); x.className = 'take';
-        var bits = [tk.name, fmtTime(tk.seconds), t('UI_MARKERS') + ': ' + tk.markers];
+        var bits = [t('UI_PART') + ' ' + p.name, tk.name, fmtTime(tk.seconds), t('UI_MARKERS') + ': ' + tk.markers];
         if (tk.xruns) bits.push(t('UI_XRUNS') + ': ' + tk.xruns);
         if (tk.clip_windows) bits.push(t('UI_CLIP') + '!');
         if (!tk.ok) bits.push('✕');
@@ -263,10 +277,71 @@
           eb.onclick = function () { openEditor(ses.id, tk.name); };
           x.appendChild(eb);
         }
-        div.appendChild(x);
+        // the side this recording belongs to (a recording made as "1" can become side "A" of the release)
+        var mv = document.createElement('select'); mv.className = 'small'; mv.title = t('UI_TIP_TAKE_SIDE'); mv.disabled = !!rec;
+        var sideNames = ses.parts.map(function (q) { return q.name; });
+        sideNames.forEach(function (n) {
+          var o = document.createElement('option'); o.value = n; o.textContent = t('UI_PART') + ' ' + n; if (n === p.name) o.selected = true; mv.appendChild(o);
+        });
+        mv.onchange = function () {
+          var to = this.value;
+          // an open editor on this recording stays open and shows the tracks of the new side
+          var reopen = ed && ed.sid === ses.id && ed.take === tk.name;
+          if (reopen && ed.dirty && !window.confirm(t('UI_CONFIRM_DISCARD'))) { this.value = p.name; return; }
+          cmd(['take_move', 'id:' + ses.id, 'take:' + tk.name, 'part:' + to]).then(function (r) {
+            if (r && !r.error) msg(t('UI_TAKE_MOVED', [tk.name, to]), 'ok');
+            if (reopen) openEditor(ses.id, tk.name);
+            loadSessions();
+          });
+        };
+        x.appendChild(document.createTextNode(' '));
+        x.appendChild(mv);
+        var db = document.createElement('button'); db.className = 'small ghost'; db.textContent = t('UI_DELETE'); db.title = t('UI_TIP_DELETE_TAKE');
+        db.disabled = !!rec;
+        db.onclick = function () {
+          if (!confirm(t('UI_CONFIRM_DELETE_TAKE', [tk.name]))) return;
+          if (ed && ed.sid === ses.id && ed.take === tk.name) closeEditorNow();
+          cmd(['take_delete', 'id:' + ses.id, 'take:' + tk.name]).then(function (r) {
+            if (r && !r.error) msg(t('UI_TAKE_DELETED', [tk.name]), 'ok');
+            loadSessions();
+          });
+        };
+        x.appendChild(document.createTextNode(' '));
+        x.appendChild(db);
+        takesBox.appendChild(x);
       });
-      parts.appendChild(div);
     });
+    if (!takesBox.children.length) {
+      var none = document.createElement('p'); none.className = 'muted';
+      none.textContent = t('UI_NO_TAKES_YET', [cur || '']);
+      takesBox.appendChild(none);
+    }
+    // 2) the track list of the release: sides next to each other (A | B); a single list is split in two columns
+    var withList = ses.parts.filter(function (p) { return p.mb_list && p.mb_list.length; });
+    var column = function (title, sub, items) {
+      var col = document.createElement('div'); col.className = 'side';
+      var h = document.createElement('div'); h.className = 'side-h';
+      var hb = document.createElement('b'); hb.textContent = title; h.appendChild(hb);
+      if (sub) { var hs = document.createElement('span'); hs.className = 'muted'; hs.textContent = ' ' + sub; h.appendChild(hs); }
+      col.appendChild(h);
+      var ol = document.createElement('ol'); ol.className = 'tracklist';
+      items.forEach(function (x) {
+        var li = document.createElement('li');
+        var n = document.createElement('span'); n.className = 'n'; n.textContent = x.n || ''; li.appendChild(n);
+        var ti = document.createElement('span'); ti.className = 'ti'; ti.textContent = x.title || ''; li.appendChild(ti);
+        var le = document.createElement('span'); le.className = 'le'; le.textContent = x.length ? fmtTime(x.length) : ''; li.appendChild(le);
+        ol.appendChild(li);
+      });
+      col.appendChild(ol);
+      return col;
+    };
+    var status = function (p) { return p.takes.length ? t('UI_SIDE_RECORDED') : t('UI_SIDE_NOT_RECORDED'); };
+    if (withList.length === 1) {
+      var p1 = withList[0], half = Math.ceil(p1.mb_list.length / 2);
+      parts.appendChild(column(t('UI_PART') + ' ' + p1.name, status(p1), p1.mb_list.slice(0, half)));
+      parts.appendChild(column(' ', '', p1.mb_list.slice(half)));
+    }
+    else withList.forEach(function (p) { parts.appendChild(column(t('UI_PART') + ' ' + p.name, status(p), p.mb_list)); });
   }
 
   // session id 20261203-104044 -> "2026-12-03 10:40" (when the recording session was created)
@@ -298,7 +373,24 @@
 
   // volume of the chosen player (the standard LMS mixer command); a negative value means muted
   var volTimer = null, volBusy = false;
+  // is the chosen player playing the input? Then Listen becomes Stop.
+  var playerListening = false;
+  function loadPlayerState() {
+    var pid = $('player').value;
+    if (!pid) return;
+    rpc(pid, ['status', '-', 1, 'tags:u']).then(function (r) {
+      var cur = (r.playlist_loop || [])[0];
+      var on = r.mode === 'play' && !!cur && /^audioin:/.test(cur.url || '');
+      if (on === playerListening) return;
+      playerListening = on;
+      var b = $('b-listen');
+      b.textContent = t(on ? 'UI_STOP_LISTENING' : 'UI_LISTEN');
+      b.title = t(on ? 'UI_TIP_STOP_LISTENING' : 'UI_TIP_LISTEN');
+      if (b.parentNode.classList.contains('tipwrap')) b.parentNode.title = b.title;
+    });
+  }
   function loadVolume() {
+    loadPlayerState();
     var pid = $('player').value;
     if (!pid || volBusy || document.activeElement === $('vol')) return;
     rpc(pid, ['mixer', 'volume', '?']).then(function (r) {
@@ -357,8 +449,24 @@
         sub.textContent = sessionDate(s.id) + ' · ' + t('UI_TAKES') + ': ' + takes;
         span.appendChild(sub);
         var b = document.createElement('button'); b.className = 'small'; b.textContent = t('UI_SELECT'); b.title = t('UI_TIP_SELECT_SESSION');
-        b.onclick = function () { cmd(['session_select', 'id:' + s.id]).then(loadSessions); };
-        li.appendChild(span); li.appendChild(b);
+        b.onclick = function () {
+          cmd(['session_select', 'id:' + s.id]).then(function (r) {
+            if (r && !r.error) { msg(t('UI_SELECTED', [sessionTitle(s)]), 'ok'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+            loadSessions();
+          });
+        };
+        var d = document.createElement('button'); d.className = 'small ghost'; d.textContent = t('UI_DELETE'); d.title = t('UI_TIP_DELETE_ALBUM');
+        d.onclick = function () {
+          if (!confirm(t('UI_CONFIRM_DELETE_ALBUM', [sessionTitle(s)]))) return;
+          if (ed && ed.sid === s.id) closeEditorNow();
+          cmd(['session_delete', 'id:' + s.id]).then(function (r) {
+            if (r && !r.error) msg(t('UI_ALBUM_DELETED', [sessionTitle(s)]), 'ok');
+            loadSessions();
+          });
+        };
+        var btns = document.createElement('span'); btns.className = 'btns';
+        btns.appendChild(b); btns.appendChild(d);
+        li.appendChild(span); li.appendChild(btns);
         ul.appendChild(li);
       });
     });
@@ -368,7 +476,14 @@
   $('b-open').onclick = function () { spin(this, cmd(['open']), inputOpen); };
   $('in-eq').onchange = function () { var v = this.value; this.blur(); cmd(['eq', 'mode:' + v]); };
   $('b-close').onclick = function () { cmd(['close']); };
-  $('b-listen').onclick = function () { spin(this, cmd(['listen'], true)); };
+  $('b-listen').onclick = function () {
+    if (playerListening) {
+      var pid = $('player').value;
+      rpc(pid, ['stop']).then(function () { playerListening = true; loadPlayerState(); setTimeout(loadPlayerState, 800); });
+      return;
+    }
+    spin(this, cmd(['listen'], true).then(function (r) { setTimeout(loadPlayerState, 500); return r; }));
+  };
   $('b-live').onclick = function () { spin(this, cmd(['listen'], true)); };
   $('b-rec').onclick = function () { cmd(['rec_start', 'part:' + $('part').value]).then(loadSessions); };
   $('b-pause').onclick = function () { cmd([state && state.rec && state.rec.state === 'paused' ? 'rec_resume' : 'rec_pause']); };
@@ -378,15 +493,28 @@
   $('part').onchange = function () {
     if (state && state.session) cmd(['session_select', 'id:' + state.session.id, 'part:' + $('part').value]);
   };
+  ['s-type', 's-artist', 's-album', 's-year'].forEach(function (id) {
+    $(id).addEventListener('input', function () { formDirty = true; });
+    $(id).addEventListener('change', function () { formDirty = true; });
+  });
   $('sess-form').onsubmit = function (e) {
     e.preventDefault();
+    formDirty = false;
     var args = ['type:' + $('s-type').value, 'artist:' + $('s-artist').value, 'album:' + $('s-album').value, 'year:' + $('s-year').value];
     if (state && state.session) cmd(['session_edit', 'id:' + state.session.id].concat(args)).then(loadSessions);
     else cmd(['session_new'].concat(args)).then(loadSessions);
   };
+  // New album: an empty album of the chosen source type; the fields are cleared for the new record or cassette
   $('b-new').onclick = function () {
-    var args = ['type:' + $('s-type').value, 'artist:' + $('s-artist').value, 'album:' + $('s-album').value, 'year:' + $('s-year').value];
-    cmd(['session_new'].concat(args)).then(loadSessions);
+    cmd(['session_new', 'type:' + $('s-type').value]).then(function (r) {
+      if (r && r.error) return;
+      ['s-artist', 's-album', 's-year'].forEach(function (id) { $(id).value = ''; });
+      formKey = null;
+      formDirty = false;
+      msg(t('UI_NEW_ALBUM_READY'), 'ok');
+      $('s-artist').focus();
+      loadSessions();
+    });
   };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { refresh(); meterLoop(); } });
 
@@ -398,10 +526,12 @@
     $('mb').hidden = false;
     $('mb-info').textContent = t('UI_MB_SEARCHING');
     $('mb-list').innerHTML = '';
+    $('b-mb').classList.add('busy');    // MusicBrainz can take a while when it is busy (the server retries)
     rpc('', ['audioin'].concat(args)).then(function (r) {
+      $('b-mb').classList.remove('busy');
       if (r.error) { $('mb-info').textContent = errText(r); return; }
       var list = r.releases || [];
-      $('mb-info').textContent = list.length ? t('UI_MB_PICK') : t('UI_MB_NONE');
+      $('mb-info').textContent = list.length ? t('UI_MB_PICK') + (r.fuzzy ? ' ' + t('UI_MB_FUZZY') : '') : t('UI_MB_NONE');
       list.forEach(function (x) {
         var li = document.createElement('li');
         var d = document.createElement('div'); d.className = 'mb-t';
@@ -414,7 +544,7 @@
         li.appendChild(d); li.appendChild(btn);
         $('mb-list').appendChild(li);
       });
-    }, function () { $('mb-info').textContent = t('ERR_FAILED'); });
+    }, function () { $('b-mb').classList.remove('busy'); $('mb-info').textContent = t('ERR_FAILED'); });
   }
 
   function mbApply(release) {
@@ -523,12 +653,7 @@
     return s;
   }
 
-  function edStatus(text, kind) {
-    var el = $('ed-status');
-    el.textContent = text || '';
-    el.className = 'msg' + (kind ? ' ' + kind : '');
-    el.hidden = !text;
-  }
+  function edStatus(text, kind) { showMsg($('ed-status'), text, kind); }
 
   function setDirty(v) {
     ed.dirty = v;
@@ -874,6 +999,7 @@
   }
 
   // ---------- editor buttons ----------
+  function closeEditorNow() { $('editor').hidden = true; ed = null; }
   $('ed-close').onclick = function () {
     if (ed && ed.dirty && !window.confirm(t('UI_CONFIRM_DISCARD'))) return;
     $('editor').hidden = true; ed = null;

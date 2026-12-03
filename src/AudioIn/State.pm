@@ -146,6 +146,8 @@ sub current_session {
 
 sub session_new {
 	my ($self, %o) = @_;
+	# a new album while recording would leave the recording in the old one under the new album's name
+	return (0, { error => 'recording' }) if $self->{rec};
 	my ($s, $err) = $self->{sessions}->create(type => $o{type} // $self->_pref('sourceType'), %o);
 	return (0, { error => $err || 'session' }) unless $s;
 	$self->{session} = $s->{id};
@@ -153,6 +155,27 @@ sub session_new {
 	$self->_remember;
 	$self->_changed;
 	return (1, undef, $s);
+}
+
+# Deleting: never while recording; the current album is forgotten when it is deleted.
+sub take_delete {
+	my ($self, $id, $take) = @_;
+	return (0, { error => 'recording' }) if $self->{rec};
+	my $s = $self->{sessions}->get($id) or return (0, { error => 'no_session' });
+	return $self->{sessions}->delete_take($s, $take) ? (1, undef) : (0, { error => 'no_take' });
+}
+
+sub session_delete {
+	my ($self, $id) = @_;
+	return (0, { error => 'recording' }) if $self->{rec};
+	return (0, { error => 'no_session' }) unless $self->{sessions}->get($id);
+	return (0, { error => 'delete_failed' }) unless $self->{sessions}->delete_session($id);
+	if (($self->{session} // '') eq $id) {
+		$self->{session} = undef;
+		$self->{part} = undef;
+		$self->_remember;
+	}
+	return (1, undef);
 }
 
 sub session_select {
@@ -399,7 +422,9 @@ sub _session_summary {
 		exports => [ map { { dir => $_->{dir}, moved => $_->{moved} ? 1 : 0, tracks => $_->{tracks}, error => $_->{move_error} } } @{ $s->{exports} || [] } ],
 		parts => [ map {
 			my $p = $_;
-			{ name => $p->{name}, mb_tracks => scalar @{ $p->{mb_tracks} || [] }, takes => [ map { {
+			{ name => $p->{name}, mb_tracks => scalar @{ $p->{mb_tracks} || [] },
+				mb_list => [ map { { n => $_->{number}, title => $_->{title}, length => $_->{length} } } @{ $p->{mb_tracks} || [] } ],
+				takes => [ map { {
 				name => $_->{name}, ok => $_->{ok}, seconds => $_->{rate} ? sprintf('%.1f', ($_->{frames} || 0) / $_->{rate}) + 0 : 0,
 				markers => scalar @{ $_->{markers} || [] }, xruns => scalar @{ $_->{xruns} || [] },
 				clip_windows => $_->{clip_windows} } } @{ $p->{takes} || [] } ] }

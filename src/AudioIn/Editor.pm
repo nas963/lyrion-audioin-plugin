@@ -100,6 +100,18 @@ sub apply_release {
 	my $sides = Plugins::AudioIn::Metadata::sides($rel);
 	$self->{sessions}->ensure_part($s, $_->{name}) for grep { defined $_->{name} } @$sides;
 
+	# recordings made under a part name the release does not have (e.g. "1" before the release was known) move,
+	# in order, to the release's sides that have no recording yet: part 1 -> A, part 2 -> B
+	my %rel_side = map { $_->{name} => 1 } grep { defined $_->{name} } @$sides;
+	if (%rel_side) {
+		my @free = grep { $rel_side{ $_->{name} } && !@{ $_->{takes} || [] } } @{ $s->{parts} };
+		for my $p (grep { !$rel_side{ $_->{name} } && @{ $_->{takes} || [] } } @{ $s->{parts} }) {
+			my $to = shift @free or last;
+			push @{ $to->{takes} }, @{ $p->{takes} };
+			$p->{takes} = [];
+		}
+	}
+
 	my @parts;
 	for my $p (@{ $s->{parts} }) {
 		my ($tk) = grep { $_->{ok} } @{ $p->{takes} || [] };
@@ -131,6 +143,21 @@ sub apply_release {
 		}
 	}
 	return (1, undef, { parts => \%count, analyzed => \@done });
+}
+
+# move_take($sid, $take, $part) -> (ok, err): the recording belongs to another side (e.g. it was recorded as "1"
+# and the release calls it "A"); with release tracks on that side it is analyzed again with them.
+sub move_take {
+	my ($self, $sid, $name, $to) = @_;
+	my ($s, $p, $t) = $self->find_take($sid, $name) or return (0, { error => 'no_take' });
+	return (0, { error => 'bad_part' }) unless defined $to && length $to;
+	return (1, undef) if $p->{name} eq $to;
+	my $dest = $self->{sessions}->ensure_part($s, $to) or return (0, { error => 'bad_part' });
+	$p->{takes} = [ grep { $_->{name} ne $name } @{ $p->{takes} } ];
+	push @{ $dest->{takes} }, $t;
+	$self->{sessions}->save($s) or return (0, { error => 'write' });
+	$self->analyze($sid, $name, mb_force => 1) if $t->{ok} && $dest->{mb_tracks};
+	return (1, undef);
 }
 
 # set_tracks($sid, $take, [ {start, end, title, keep} ]) -> (ok, err)

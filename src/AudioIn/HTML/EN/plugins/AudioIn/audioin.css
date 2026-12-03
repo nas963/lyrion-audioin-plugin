@@ -38,6 +38,12 @@ body {
   overflow-wrap: anywhere;
 }
 .wrap { max-width: 860px; margin: 0 auto; padding: 12px 16px 40px; }
+/* two columns when there is room (listening | digitizing); each column sizes its own contents */
+.col { min-width: 0; container-type: inline-size; }
+@media (min-width: 1100px) {
+  .wrap { max-width: 1500px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
+}
 .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 h1 { font-size: 1.4rem; margin: 8px 0; }
 h2 { font-size: 1.15rem; margin: 0 0 6px; }
@@ -89,10 +95,18 @@ button.icon.sm svg { width: 18px; height: 18px; }
 .grid label > input, .grid label > select { width: 100%; }
 .grid > .row { margin: 0; }
 /* album form: source and year are short, artist and album title get the room */
-#sess-form { grid-template-columns: minmax(110px, 160px) minmax(140px, 1fr) minmax(140px, 1fr) 6em auto; }
-@media (max-width: 860px) {
-  #sess-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #sess-form > .row { grid-column: 1 / -1; }
+/* album: the cover on the left under the heading, the fields next to it in several rows */
+.album-top { display: flex; gap: 16px; align-items: flex-start; }
+.album-top .cover { flex: 0 0 auto; margin-top: 4px; width: 190px; height: 190px; }
+.album-top #sess-form { flex: 1 1 auto; min-width: 0; }
+#sess-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "artist album" "type year" "btns btns"; }
+#sess-form .f-artist { grid-area: artist; } #sess-form .f-album { grid-area: album; }
+#sess-form .f-type { grid-area: type; } #sess-form .f-year { grid-area: year; } #sess-form > .row { grid-area: btns; }
+/* sides next to each other (A | B), more parts flow into the two columns */
+#parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+@container (max-width: 460px) {
+  .album-top { flex-direction: column; }
+  #parts { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* level meter */
@@ -192,3 +206,18 @@ button.flat svg { display: block; }
 .vol input[type=range] { margin: 0; align-self: center; height: 20px; }
 .vol { align-self: center; height: 32px; }
 button.flat { min-height: 0; align-items: center; justify-content: center; }
+.list .btns { display: inline-flex; gap: 6px; }
+select.small { min-height: 30px; padding: 2px 6px; font-size: .9rem; }
+.msg { position: relative; }
+.msg .msg-x { position: absolute; top: 4px; right: 6px; min-height: 0; padding: 0 6px; border: 0; background: none; font-size: 1.2rem; line-height: 1.4; color: inherit; opacity: .7; cursor: pointer; }
+.msg .msg-x:hover { opacity: 1; background: none; }
+.msg.err { padding-right: 32px; }
+#takes { margin: 12px 0 4px; }
+#takes .take { margin: 6px 0; }
+#parts { margin-top: 8px; }
+.side-h { margin: 6px 0 4px; }
+.tracklist { list-style: none; margin: 0; padding: 0; }
+.tracklist li { display: flex; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.tracklist .n { min-width: 2.2em; color: var(--muted); }
+.tracklist .ti { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tracklist .le { color: var(--muted); font-variant-numeric: tabular-nums; }

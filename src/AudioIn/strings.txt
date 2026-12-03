@@ -977,3 +977,75 @@ PLUGIN_AUDIOIN_UI_TIP_VOLUME
 PLUGIN_AUDIOIN_UI_MUTED
 	EN	muted
 	SR	utišan
+
+PLUGIN_AUDIOIN_UI_SELECTED
+	EN	Album selected: %s
+	SR	Izabran album: %s
+
+PLUGIN_AUDIOIN_UI_NEW_ALBUM_READY
+	EN	New album created. Enter the artist, title and year, press Save, then record.
+	SR	Napravljen je novi album. Upiši izvođača, naziv i godinu, klikni Sačuvaj, pa snimaj.
+
+PLUGIN_AUDIOIN_UI_DELETE
+	EN	Delete
+	SR	Obriši
+
+PLUGIN_AUDIOIN_UI_TIP_DELETE_TAKE
+	EN	Deletes this recording (the side as recorded) and its tracks. Exported albums and the library are not touched.
+	SR	Briše ovaj snimak (stranu kako je snimljena) i njene pesme. Izvezeni albumi i biblioteka se ne diraju.
+
+PLUGIN_AUDIOIN_UI_TIP_DELETE_ALBUM
+	EN	Deletes this album with all its recordings. Exported albums and the library are not touched.
+	SR	Briše ovaj album sa svim snimcima. Izvezeni albumi i biblioteka se ne diraju.
+
+PLUGIN_AUDIOIN_UI_CONFIRM_DELETE_TAKE
+	EN	Delete recording %s? This cannot be undone.
+	SR	Obrisati snimak %s? Ovo ne može da se vrati.
+
+PLUGIN_AUDIOIN_UI_CONFIRM_DELETE_ALBUM
+	EN	Delete album "%s" with all its recordings? This cannot be undone. Exported albums and the library are not touched.
+	SR	Obrisati album "%s" sa svim snimcima? Ovo ne može da se vrati. Izvezeni albumi i biblioteka se ne diraju.
+
+PLUGIN_AUDIOIN_UI_TAKE_DELETED
+	EN	Recording %s deleted.
+	SR	Snimak %s je obrisan.
+
+PLUGIN_AUDIOIN_UI_ALBUM_DELETED
+	EN	Album "%s" deleted.
+	SR	Album "%s" je obrisan.
+
+PLUGIN_AUDIOIN_UI_STOP_LISTENING
+	EN	Stop
+	SR	Zaustavi
+
+PLUGIN_AUDIOIN_UI_TIP_STOP_LISTENING
+	EN	Stops playback of the input on the chosen player. Recording, if running, goes on.
+	SR	Zaustavlja reprodukciju ulaza na izabranom plejeru. Snimanje, ako je u toku, nastavlja se.
+
+PLUGIN_AUDIOIN_UI_MB_FUZZY
+	EN	(Nothing matched the names exactly; these are close matches, check the spelling.)
+	SR	(Ništa se nije tačno poklopilo sa imenima; ovo su slični rezultati, proveri pravopis.)
+
+PLUGIN_AUDIOIN_UI_TIP_TAKE_SIDE
+	EN	The side this recording belongs to. Change it when the recording was made under another name (for example "1" before the release was chosen): the tracks and titles of that side are then applied to it.
+	SR	Strana kojoj ovaj snimak pripada. Promeni je kad je snimak napravljen pod drugim imenom (na primer "1" pre izbora izdanja): tada se na njega primene pesme i naslovi te strane.
+
+PLUGIN_AUDIOIN_UI_TAKE_MOVED
+	EN	Recording %s now belongs to side %s; its tracks were suggested again. Check them with Edit tracks.
+	SR	Snimak %s sada pripada strani %s; pesme su ponovo predložene. Proveri ih sa Izmeni pesme.
+
+PLUGIN_AUDIOIN_UI_CLOSE_MSG
+	EN	Close
+	SR	Zatvori
+
+PLUGIN_AUDIOIN_UI_NO_TAKES_YET
+	EN	No recordings yet. Choose the side (now %s) in Recording and press Record.
+	SR	Još nema snimaka. Izaberi stranu (sada %s) u kartici Snimanje i klikni Snimaj.
+
+PLUGIN_AUDIOIN_UI_SIDE_RECORDED
+	EN	(recorded)
+	SR	(snimljeno)
+
+PLUGIN_AUDIOIN_UI_SIDE_NOT_RECORDED
+	EN	(not recorded yet)
+	SR	(još nije snimljeno)

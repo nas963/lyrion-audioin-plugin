@@ -96,4 +96,22 @@ $st->on_event({ ev => 'helper', state => 'down' });
 ok(!$st->snapshot->{rec}, 'recording marked as interrupted');
 ok(!$st->snapshot->{input}{open}, 'input closed when the helper dies');
 
+# ---------- deleting ----------
+{
+	my ($d) = $ses->create(type => 'cassette', now => 1700000100);
+	my $dir = $ses->dir . "/$d->{id}";
+	for my $f (qw(A-1.flac A-1.json A-1.peaks A-10.flac)) { open(my $fh, '>', "$dir/$f") or die; close $fh }
+	$ses->add_take($d, 'A', name => 'A-1', ok => 1);
+	$ses->add_take($d, 'A', name => 'A-10', ok => 1);
+	ok($ses->delete_take($d, 'A-1'), 'take deleted');
+	ok(!-e "$dir/A-1.flac" && !-e "$dir/A-1.json" && !-e "$dir/A-1.peaks", 'its files are gone');
+	ok(-e "$dir/A-10.flac", 'A-10 is not touched');
+	is_deeply([ map { $_->{name} } @{ $ses->get($d->{id})->{parts}[0]{takes} } ], ['A-10'], 'only A-10 left');
+	ok(!$ses->delete_take($d, 'A-1'), 'a missing take: 0');
+	ok(!$ses->delete_take($d, '../x'), 'a bad name is refused');
+	ok($ses->delete_session($d->{id}), 'album deleted');
+	ok(!-d $dir, 'its folder is gone');
+	ok(!$ses->delete_session('../etc'), 'a bad id is refused');
+}
+
 done_testing;

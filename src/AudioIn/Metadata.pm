@@ -35,8 +35,11 @@ sub _lucene { my ($s) = @_; $s =~ s/([+\-&|!(){}\[\]^"~*?:\\\/])/\\$1/g; return 
 sub search_url {
 	my ($artist, $album, %o) = @_;
 	my @q;
-	push @q, 'artist:"' . _lucene($artist) . '"' if defined $artist && length $artist;
-	push @q, 'release:"' . _lucene($album) . '"' if defined $album && length $album;
+	# fuzzy (the second try when the exact search finds nothing): every word may be slightly misspelled
+	# ("Brian Ferry" -> Bryan Ferry, "Bete Noire" -> Bete Noire)
+	my $f = sub { my ($field, $v) = @_; my @w = grep { length } split /\s+/, _lucene($v); return "$field:(" . join(' ', map { length > 2 ? "$_~" : $_ } @w) . ')' };
+	if (defined $artist && length $artist) { push @q, $o{fuzzy} ? $f->('artist', $artist) : 'artist:"' . _lucene($artist) . '"' }
+	if (defined $album && length $album)   { push @q, $o{fuzzy} ? $f->('release', $album) : 'release:"' . _lucene($album) . '"' }
 	push @q, 'catno:"' . _lucene($o{catno}) . '"' if defined $o{catno} && length $o{catno};
 	push @q, 'barcode:' . _lucene($o{barcode}) if defined $o{barcode} && length $o{barcode};
 	return undef unless @q;
