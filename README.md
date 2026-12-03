@@ -6,6 +6,9 @@ Lyrion player, with pause and timeshift, and **digitize** it: record a whole sid
 tracks, fix them in a waveform editor, fill in titles and cover art from MusicBrainz and export a tagged FLAC
 album straight into your music library.
 
+![The Audio In page](docs/page.png)
+<sub>The plugin page: input meter, listening, recording, the album with the release's track list, and the track editor. The album cover is blurred for copyright reasons.</sub>
+
 - [What you need](#what-you-need)
 - [Install](#install)
 - [First setup: input and level](#first-setup-input-and-level)
