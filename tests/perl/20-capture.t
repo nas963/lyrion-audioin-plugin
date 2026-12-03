@@ -79,7 +79,8 @@ is($e && $e->{rate}, $rate, 'rate from the file');
 
 # meter
 send_cmd({ cmd => 'meter', on => 1 });
-$e = wait_ev(sub { $_[0]{ev} eq 'meter' }, 3);
+# the first window right after open can hold only a few frames; judge a full one (>= 0.1 s)
+$e = wait_ev(sub { $_[0]{ev} eq 'meter' && $_[0]{pos} >= $rate / 2 }, 3);
 ok($e, 'meter event');
 ok($e && abs($e->{pk}[0] - -6) < 0.5, 'meter: peak around -6 dBFS') or diag explain $e;
 

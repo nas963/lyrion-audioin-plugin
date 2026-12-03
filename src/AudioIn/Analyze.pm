@@ -8,7 +8,7 @@ package Plugins::AudioIn::Analyze;
 #         opt => { gap_s => 1.0, above_floor_db => 6, max_thr_db => -45, lead_s => 0.5, tail_s => 1.5,
 #                  snap_s => 8, place => 'before'|'middle' })
 # -> { floor_db, thr_db, music => [start, end] (frames), gaps => [[from, to], ...],
-#      tracks => [ { start, end, from => 'silence'|'user'|'pause'|'estimate'|'edge' } ] }
+#      tracks => [ { start, end, from => 'silence'|'user'|'pause'|'estimate'|'edge', partial => 1 (optional) } ] }
 #
 # Rules:
 # 1. Noise floor = 10th percentile of the RMS (skewed toward silence: lead-in groove, pauses between tracks).
@@ -21,7 +21,10 @@ package Plugins::AudioIn::Analyze;
 #    Pauses without markers are boundaries too (the user deletes them in the editor).
 # 7. With expected durations: from the candidates (pauses and markers) exactly N-1 boundaries are chosen that
 #    best fit the durations (dynamic programming); if a candidate is missing, the boundary is
-#    estimated from the durations ('estimate').
+#    estimated from the durations ('estimate'). A pause or marker up to fit_tol_s from the expected place beats
+#    an estimate.
+# 8. If the durations add up to much more than the recording (a partial side), only the tracks whose expected
+#    start is inside the recording are kept; the last one gets partial => 1 if it is shorter than half its duration.
 
 use strict;
 use warnings;
@@ -29,7 +32,7 @@ use warnings;
 use constant FS => 32768;
 
 our %DEFAULTS = (gap_s => 1.0, above_floor_db => 6, max_thr_db => -45, min_thr_db => -70, lead_s => 0.5,
-	tail_s => 1.5, snap_s => 8, place => 'before', music_min_s => 0.3);
+	tail_s => 1.5, snap_s => 8, place => 'before', music_min_s => 0.3, fit_tol_s => 8, open_min_s => 5);
 
 sub _db { my ($v) = @_; return $v > 0 ? 20 * log($v / FS) / log(10) : -120 }
 
@@ -127,8 +130,24 @@ sub analyze {
 	my @cands = sort { $a <=> $b } grep { $_ > $start && $_ < $end } keys %cand;
 
 	my @bounds;
-	if (my $dur = $a{durations} and @{ $a{durations} || [] } > 1) {
-		@bounds = _fit_durations([ map { $_ * $rate } @$dur ], \@cands, \%cand, $start, $end, $rate);
+	my ($open, @dur);
+	if ($a{durations} && @{ $a{durations} } > 1) {
+		@dur = @{ $a{durations} };
+		# a partial recording (half a side, the rest in the next take): keep only the tracks whose expected start
+		# is inside the recording; the last one is probably cut ("open" end)
+		my $avail = ($end - $start) / $rate;
+		my $exp = 0;
+		$exp += $_ for @dur;
+		if ($exp > $avail * 1.25) {
+			my ($c, $k) = (0, 0);
+			while ($k < @dur && $c < $avail - $o{open_min_s}) { $c += $dur[$k]; $k++ }
+			splice @dur, ($k || 1);
+			$open = 1;
+		}
+		@bounds = @dur > 1
+			? _fit_durations([ map { $_ * $rate } @dur ], \@cands, \%cand, $start, $end, $rate,
+				tol_s => $o{fit_tol_s}, open => $open)
+			: ();
 	}
 	else {
 		@bounds = map { [ $_, $cand{$_} ] } @cands;
@@ -140,6 +159,11 @@ sub analyze {
 	for my $i (0 .. $#starts) {
 		push @tracks, { start => $starts[$i][0], end => $i < $#starts ? $starts[ $i + 1 ][0] : $end, from => $starts[$i][1] };
 	}
+	# the cut last track of a partial recording: shorter than half of the expected duration
+	if ($open && @tracks == @dur) {
+		my $t = $tracks[-1];
+		$t->{partial} = 1 if $t->{end} - $t->{start} < 0.5 * $dur[-1] * $rate;
+	}
 	return { floor_db => _r($floor), thr_db => _r($thr), music => [ $f->($m0), $f->($m1) ],
 		gaps => \@gapf, tracks => \@tracks };
 }
@@ -149,44 +173,48 @@ sub _r { return defined $_[0] ? sprintf('%.1f', $_[0]) + 0 : undef }
 # Chooses N-1 boundaries (N = number of durations) from the candidates so that the sum of squared deviations of track lengths from
 # the expected ones is the smallest. A candidate can also be skipped; if there are fewer of them than boundaries, or
 # the best solution is worse than the estimate, the boundary is the estimate (cumulative duration, 'estimate').
+#
+# An estimate is placed one expected duration after the previous boundary (not at the cumulative sum from the start),
+# so one boundary on a real pause does not shift all estimates after it. Its cost is tol_s squared: a real pause
+# or marker up to tol_s away from the expected place wins (metadata durations of a vinyl or cassette are often a few
+# seconds off). open => 1: the recording ends inside the last track, its length does not count.
 sub _fit_durations {
-	my ($dur, $cands, $kind, $start, $end, $rate) = @_;
+	my ($dur, $cands, $kind, $start, $end, $rate, %o) = @_;
 	my $n = @$dur;
 	# scaling: a recording can be a little faster/slower (turntable), expected lengths are scaled to the total
 	my $exp = 0;
 	$exp += $_ for @$dur;
-	my $scale = $exp > 0 ? ($end - $start) / $exp : 1;
+	my $scale = !$o{open} && $exp > 0 ? ($end - $start) / $exp : 1;
 	$scale = 1 if $scale < 0.8 || $scale > 1.25;    # very different: do not scale (missing/extra tracks)
 	my @d = map { $_ * $scale } @$dur;
-	my @cum = ($start);
-	push @cum, $cum[-1] + $_ for @d;
 
-	# candidate per boundary: for boundary j (1..n-1) candidates are chosen in increasing order, or the estimate
 	my @pts = (@$cands);
 	my $INF = 9**9**9;
-	# dp[j][i]: the lowest cost when boundary j is on candidate i (i = -1 means the estimate)
+	my $pen = (($o{tol_s} // 8) * ($rate || 48000)) ** 2;
+	# dp[j]{i}: [lowest cost, position] when boundary j is on candidate i (i = -1: the estimate after the best predecessor)
 	my (@dp, @bk);
 	for my $j (1 .. $n - 1) {
-		my @opts = ((map { [ $_, $pts[$_] ] } 0 .. $#pts), [ -1, $cum[$j] ]);
-		for my $o (@opts) {
-			my ($i, $pos) = @$o;
-			my $pen = $i < 0 ? (2 * ($rate || 48000)) ** 2 : 0;    # the estimate costs more than a good candidate (~2 s of error)
-			my ($best, $bi) = ($INF, undef);
-			if ($j == 1) {
-				my $len = $pos - $start;
-				$best = ($len - $d[0]) ** 2 + $pen;
-			}
-			else {
-				for my $p (keys %{ $dp[ $j - 1 ] }) {
-					my ($pc, $ppos) = @{ $dp[ $j - 1 ]{$p} };
-					next if $ppos >= $pos;
-					next if $i >= 0 && $p >= 0 && $p >= $i;
-					my $c = $pc + ($pos - $ppos - $d[ $j - 1 ]) ** 2 + $pen;
-					($best, $bi) = ($c, $p) if $c < $best;
+		for my $i (0 .. $#pts, -1) {
+			my ($best, $bi, $bpos) = ($INF, undef, undef);
+			my @prev = $j == 1 ? ([ undef, 0, $start ]) : map { [ $_, @{ $dp[ $j - 1 ]{$_} } ] } keys %{ $dp[ $j - 1 ] };
+			for my $pv (@prev) {
+				my ($p, $pc, $ppos) = @$pv;
+				my ($pos, $c);
+				if ($i < 0) {
+					$pos = $ppos + $d[ $j - 1 ];
+					$c = $pc + $pen;
 				}
+				else {
+					$pos = $pts[$i];
+					next if $ppos >= $pos;
+					next if defined $p && $p >= 0 && $p >= $i;
+					$c = $pc + ($pos - $ppos - $d[ $j - 1 ]) ** 2;
+				}
+				next if $pos >= $end;
+				($best, $bi, $bpos) = ($c, $p, $pos) if $c < $best;
 			}
 			next if $best >= $INF;
-			$dp[$j]{$i} = [ $best, $pos ];
+			$dp[$j]{$i} = [ $best, $bpos ];
 			$bk[$j]{$i} = $bi;
 		}
 	}
@@ -194,7 +222,7 @@ sub _fit_durations {
 	my ($bestc, $last) = ($INF, undef);
 	for my $i (keys %{ $dp[ $n - 1 ] }) {
 		my ($c, $pos) = @{ $dp[ $n - 1 ]{$i} };
-		$c += ($end - $pos - $d[-1]) ** 2;
+		$c += ($end - $pos - $d[-1]) ** 2 unless $o{open};
 		($bestc, $last) = ($c, $i) if $c < $bestc;
 	}
 	my @sel;

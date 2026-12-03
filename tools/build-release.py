@@ -53,8 +53,7 @@ def main():
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as out:
         for name in ('install.sh', 'uninstall.sh', 'lms-repo.py'):
             add(out, f'{top}/{name}', lf_bytes(ROOT / 'packaging' / name), executable=True)
-        for name in ('README.md', 'README.en.md'):
-            add(out, f'{top}/{name}', lf_bytes(ROOT / 'packaging' / name))
+        add(out, f'{top}/README.md', lf_bytes(ROOT / 'README.md'))
         add(out, f'{top}/LICENSE', lf_bytes(ROOT / 'LICENSE'))
         for path in sorted(SYSTEM.rglob('*')):
             if path.is_dir():

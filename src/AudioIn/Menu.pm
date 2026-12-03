@@ -93,7 +93,7 @@ sub feed {
 		[ 'audioin', 'listen' ], 'PLUGIN_AUDIOIN_MENU_LISTENING');
 
 	# recording
-	my $album = $ses && $ses->{meta} ? join(' – ', grep { defined && length } @{ $ses->{meta} }{qw(artist album)}) : '';
+	my $album = $ses && $ses->{meta} ? join(' - ', grep { defined && length } @{ $ses->{meta} }{qw(artist album)}) : '';
 	if ($rec) {
 		my $paused = ($rec->{state} // '') eq 'paused';
 		push @items, { name => ($paused ? '❚❚ ' : '● ') . _tr(\%o, 'PLUGIN_AUDIOIN_UI_RECORDING') . " $rec->{part} · " . _mmss($rec->{seconds})

@@ -23,7 +23,7 @@ $r = $feed->({ helper => 1, input => { open => 1, rate => 96000 }, listeners => 
 	session => { meta => { artist => 'Enigma', album => 'MCMXC' } } });
 like($r->{items}[0]{name}, qr/96 kHz.*1/, 'input state');
 is($r->{items}[1]{name}, 'PLUGIN_AUDIOIN_UI_LIVE', 'someone listens: Live');
-like($r->{items}[2]{name}, qr/PART B · Enigma – MCMXC/, 'record: side and album');
+like($r->{items}[2]{name}, qr/PART B · Enigma - MCMXC/, 'record: side and album');
 ok((grep { $_ eq 'PLUGIN_AUDIOIN_UI_CLOSE' } @{ $names->($r) }), 'close input');
 
 $r = $feed->({ helper => 1, input => { open => 1, rate => 48000 }, rec => { state => 'rec', part => 'A', seconds => 754, markers => 3 } });

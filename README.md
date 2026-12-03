@@ -1,69 +1,218 @@
 # AudioIn for Lyrion
 
-A Lyrion Music Server plugin that plays and records an analog source connected to the server's sound
-card: a turntable (through a phono preamp), cassette deck, tuner or instrument. It splits a recorded side
-into tracks and exports them as FLAC with titles, cover art and tags.
+A Lyrion Music Server plugin for analog sources: a turntable (through a phono preamp), a cassette deck, a tuner,
+a reel-to-reel or any line-level source connected to a sound card on the server. You can **listen** to it on any
+Lyrion player, with pause and timeshift, and **digitize** it: record a whole side, let the plugin find the
+tracks, fix them in a waveform editor, fill in titles and cover art from MusicBrainz and export a tagged FLAC
+album straight into your music library.
 
-## What it does
+- [What you need](#what-you-need)
+- [Install](#install)
+- [First setup: input and level](#first-setup-input-and-level)
+- [Listening](#listening)
+- [Digitizing a record or a cassette, step by step](#digitizing-a-record-or-a-cassette-step-by-step)
+- [The track editor](#the-track-editor)
+- [Export, move to library, delete](#export-move-to-library-delete)
+- [Control from a phone or a remote](#control-from-a-phone-or-a-remote)
+- [Settings](#settings)
+- [Tips](#tips)
+- [Troubleshooting](#troubleshooting)
+- [Uninstall](#uninstall)
 
-- **Listen on any player.** Pausing a player is a real pause: Play continues exactly where it stopped
-  (within the buffer, 10 minutes by default). "Back to live" returns to the current input.
-- **Record** a whole side into one file, 24-bit (96 kHz by default), with 5 seconds of pre-recording so the
-  needle drop is not missed. While recording: **New track (marker)**, Pause, Stop, Next side. A marker is
-  placed where you **hear** it on the player, not where the button was pressed.
-- **Track splitting**: after recording the plugin suggests boundaries from the silence between tracks
-  (clicks and quiet passages do not split a track). In the editor the boundaries are shown on the
-  waveform and can be dragged; tracks can be joined or left out, and ▶ plays from a boundary.
-- **MusicBrainz**: album search (vinyl releases first), track titles, sides (A1, B2…), track lengths (the
-  boundaries are aligned to them) and cover art.
-- **Export** to `<Artist>/<Album> (year) [24-96]/NN - Title.flac`, cut sample-exact without changing the
-  audio, with tags and embedded cover.
-- **Move to library**: choose the main music folder, the artist folder (existing or new) and the album
-  folder name; Lyrion scans only that folder.
-- The controls are also in the "Audio In" menu of the apps (Material, iPeng, Squeezer…), so a record can be
-  recorded and marked from a phone. Material Skin gets an item on its home screen.
+## What you need
+
+- **Lyrion Music Server on Linux** (Debian, Ubuntu, Raspberry Pi OS or similar, with systemd). Windows and macOS
+  servers are not supported.
+- **A sound card with a line input** on the server: a USB audio interface (Behringer, Focusrite, Lexicon, ...),
+  a USB ADC or a HAT. Anything that ALSA sees as a capture device works. The plugin offers only the inputs and
+  sample rates the card really has.
+- **A turntable needs a phono preamp** (RIAA). Connect the preamp output, or the line output of the
+  turntable if it has a built-in preamp, to the line input of the card. Do not connect a turntable directly to
+  a line input: the level is far too low and the sound is not equalized.
+- Debian packages `alsa-utils` and `flac` (the install script tells you if they are missing).
 
 ## Install
 
-On the Lyrion server (Debian/Ubuntu, systemd):
+On the Lyrion server:
 
 ```
 curl -fsSL https://github.com/nas963/lyrion-audioin-plugin/releases/latest/download/get.sh | sudo bash
 ```
 
-The script downloads the package, checks its checksum, installs the plugin, adds the `squeezeboxserver`
-user to the `audio` group and creates `/run/audioin`. Lyrion is stopped while it runs. Required tools
-(Debian packages): `alsa-utils`, `flac`. If they are missing, the script prints the install command.
+The script downloads the package, checks its checksum, installs the plugin, adds the `squeezeboxserver` user to
+the `audio` group and creates `/run/audioin`. Lyrion is stopped while the script runs and started again after.
 
-You only need the script once. The plugin goes where Lyrion keeps plugins from repositories, and the
-repository `https://nas963.github.io/lyrion-audioin-plugin/repo.xml` is added to Lyrion. After that Lyrion
-updates the plugin itself, like any other (Settings → Plugins).
+You need the script only once. It also adds the repository
+`https://nas963.github.io/lyrion-audioin-plugin/repo.xml` to Lyrion, so from then on Lyrion updates the plugin
+itself, like any other (Settings → Plugins).
 
-Then choose the sound card, inputs and resolution in **Settings → Audio In**. Only the inputs and sample
-rates the card really has are offered.
+The plugin page is **Extras → Audio In** in the classic web interface, an **Audio In** item on the Material Skin
+home screen, or directly `http://<server>:9000/plugins/AudioIn/index.html`.
+
+## First setup: input and level
+
+1. Open **Settings → Plugins → Audio In**. Choose the **input device** (the card by name), the **inputs**
+   (a stereo pair, or one mono input sent to both channels) and the **resolution**. Only what the card supports is
+   offered. Recordings are always 24-bit FLAC. Save.
+2. Open the plugin page, play something loud on the source and press **Open input** (or just start
+   listening). The **meter** shows the peak level of each channel.
+3. Set the input gain on the card (or the output level of the preamp/deck) so that the **loudest parts stay
+   around -6 to -3 dBFS**. Red means too loud: anything at 0 dBFS is clipped and cannot be repaired later. Too
+   low (peaks around -20 dBFS) only wastes a little dynamic range, so when in doubt, stay a bit lower.
+
+If the meter stays at the noise floor (around -100 dBFS) while the source plays, the wrong input pair is
+selected, the gain is all the way down, or the cable goes into an input the card does not send over USB.
+
+## Listening
+
+Choose a **player** and press **Listen**. The player plays the input live, a few seconds behind it (the
+*listening delay*, 3 s by default, plus the player's own buffer).
+
+- **Pause is a real pause (timeshift).** While the player is paused the input keeps being recorded into a
+  buffer (10 minutes by default). Play continues exactly where it stopped, not live.
+- **Back to live** drops the delay and jumps to the current input.
+- Several players can listen at the same time, also while you record.
+
+## Digitizing a record or a cassette, step by step
+
+The idea: **record a whole side in one go, split it into tracks later.** You never have to stand next to the
+turntable and press buttons between tracks.
+
+1. **New album.** In the **Album** card choose the **source** (Vinyl, Cassette, Radio, Live, Other) and write
+   the **artist** and **album title**. Press **New album** (or **Save** to change the current one). The source
+   decides the side names (A, B, C... for vinyl and cassettes) and the MEDIA tag.
+2. **MusicBrainz (optional, recommended).** Press **Find on MusicBrainz** and **Use** the release you have
+   (vinyl releases are listed first; the catalog number from the sleeve helps you pick the right one). The
+   plugin takes the track titles, the sides and track lengths, and the cover. You can do this now or after
+   recording: recorded sides are analyzed again when a release is applied.
+3. **Record side A.** Choose the side in **Side / part** and press **Record**, then lower the needle (or press
+   play on the deck). The 5 seconds before the click are included, so the start is never lost. Listen on a
+   player while recording if you like.
+   - **New track (marker)** while recording says "a new track starts here". The marker goes where you **hear**
+     it on the listening player, not where the button was pressed, so it can be set by ear. Markers are
+     optional: pauses between tracks are found anyway. They help where tracks run into each other.
+   - **Pause** pauses the recording (for example to clean the stylus); the pause is noted as a track boundary.
+   - **Stop** ends the recording of the side.
+4. **Next side.** Press **Next side**, turn the record over and press **Record** again.
+5. **Check the tracks.** When a side is stopped the plugin suggests the tracks. Open them with **Edit tracks**
+   (see [the track editor](#the-track-editor)), correct what is needed and press **Save tracks**.
+6. **Export** and **Move to library** (see [below](#export-move-to-library-delete)).
+
+How the tracks are found: the plugin measures the noise floor of the side (lead-in groove, run-out, gaps), and
+every pause of at least 1 s below it is a candidate boundary (clicks and quiet passages inside a track do not
+split it). A marker moves onto a pause within 8 s. With track lengths from MusicBrainz the plugin picks the
+boundaries that fit the lengths best; where there is no pause (tracks that run into each other) the boundary is
+placed by the expected length and shown in orange, so you know to check it. If the recording holds only part of a
+side, only the tracks that start in it are made, and a track cut off at the end is marked **cut** and not exported
+unless you check it.
+
+## The track editor
+
+![Track editor](docs/editor.png)
+
+The waveform shows the whole side; red lines are track boundaries (orange: placed by the expected length, check
+it), green triangles are your markers.
+
+**Mouse**
+- Click the waveform: set the cursor.
+- Click a boundary: select it. Drag it: move it.
+- Magnifier buttons: zoom in and out (the selected boundary stays in view).
+
+**Keyboard** (click the waveform first)
+- **Left / Right**: move the selected boundary by 1 s, with **Shift** by 0.1 s.
+- **Space**: listen around the selected boundary.
+
+**Table**
+- **Start** and **Length** can be typed (`m:ss.s`, for example `3:05.2`). Typing a length moves the end of the
+  track, so the lengths printed on the sleeve can be entered directly. Up/Down arrows in these fields move the
+  boundary too. The waveform and the table always follow each other.
+- **Keep** decides which tracks are exported.
+- ▶ plays the start of the track (from 3 s before) on the selected player; it stops by itself after 10 s, or
+  with the stop button.
+- The arrow button merges a track with the previous one. **Split at cursor** adds a boundary at the cursor.
+- **Suggest tracks again** runs the analysis again (unsaved changes are lost, the editor asks first).
+
+**Save tracks** stores the boundaries, titles and checkmarks on the server, so you can continue later; nothing is
+written to the library. Unsaved changes are marked with `*` on the button. The editor reports every result and
+error below the table.
+
+## Export, move to library, delete
+
+**Export album** saves the tracks and writes the checked ones as FLAC files into a new album folder in the
+recordings folder:
+
+```
+AudioIn-Rips/<Artist>/<Album> (<year>) [24-96]/NN - Title.flac
+```
+
+The cut is sample-exact and the audio is not changed. Tags: title, artist, album artist, album, track number and
+total, date, MusicBrainz IDs, MEDIA and, for vinyl, VINYLTRACK (A1, B3...); the cover is embedded and saved as
+`cover.jpg`. Exporting again creates a new folder with ` (2)` instead of overwriting.
+
+**Move to library** (in the editor after an export, and in the Album card) asks where the album goes: the main
+music folder (for example `CD`, `HiRes`, `Vinyl` if you keep them separate), then the artist folder (existing or
+new), and the album folder name. **Nothing in the library is ever overwritten**: if a folder with that name
+exists, the move is refused and nothing changes. On another disk the album is copied into a hidden folder first
+and renamed when complete, so Lyrion never sees half an album. Lyrion then scans only that folder.
+
+**Delete** (next to an export that is still in the recordings folder) removes the exported files to free space.
+The recording itself stays, so the album can be exported again. Albums that are already in the library are never
+deleted by the plugin.
+
+The recordings of each album (one FLAC per side) are kept in the hidden `.sessions` folder in the recordings
+folder.
+
+## Control from a phone or a remote
+
+The **Audio In** menu in the apps (Material Skin, iPeng, Squeezer, ...) has Listen, Back to live, Record,
+New track (marker), Pause, Stop and Next side, so a record can be recorded and marked from the listening chair.
+Material Skin also gets an **Audio In** item on its home screen that opens the plugin page.
 
 ## Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Source | Sound card | or a test file (to try it without a card) |
-| Input device | - | the card by name (`hw:CARD=…,DEV=…`) |
+| Source | Sound card | or a test file (to try the plugin without a card) |
+| Input device | - | the card by name (`hw:CARD=...,DEV=...`) |
 | Inputs | Stereo 1-2 | a stereo pair, or one mono input in both channels |
-| Resolution | 96 kHz | only what the card supports; recordings are always 24-bit FLAC |
-| Default source type | Vinyl | side/part names and MEDIA tag of new albums |
+| Resolution | 96 kHz | only rates the card supports; always 24-bit |
+| Default source type | Vinyl | side names and MEDIA tag of new albums |
 | Pre-recording | 5 s | a recording starts this much before Record is pressed |
 | Listening delay | 3 s | players start this far behind the input (absorbs clock differences) |
-| Marker reaction time | 0.5 s | when listening directly, not through a Lyrion player |
-| Timeshift buffer | 10 min | uses RAM, about 35 MB per minute at 24/96 |
+| Marker reaction time | 0.5 s | used when nobody listens through a Lyrion player |
+| Timeshift buffer | 10 min | RAM, about 35 MB per minute at 24/96 |
 | Close input after | 10 min | of inactivity; a closed input frees the card |
-| Recordings folder | `/var/lib/squeezeboxserver/AudioIn-Rips` | recordings (hidden `.sessions`) and exported albums |
+| FLAC compression | 5 | 0-8, only size and speed, never the sound |
+| Resolution in the folder name | on | `[24-96]` at the end of the album folder |
+| Recordings folder | `/var/lib/squeezeboxserver/AudioIn-Rips` | recordings and exported albums before the move |
 
-## Same card as input and DAC
+## Tips
 
-Many USB cards use one clock for input and output. The plugin keeps the input open only while listening,
-recording or showing the meter; during that time a local player on the same card cannot play a file at a
-different sample rate (recording is not interrupted). For zero-latency listening while recording, use the
-card's own "direct monitor".
+- **One card as input and DAC.** Many USB cards use one clock for input and output. The plugin keeps the input
+  open only while listening, recording or showing the meter; during that time a player on the same card cannot
+  play a file at another sample rate. For zero-latency monitoring while recording, use the card's own direct
+  monitor.
+- **Sample rate.** 96 kHz is plenty for vinyl; 48 or 44.1 kHz is fine for cassettes and radio and takes half the
+  space.
+- **Clean first.** Clean the record and the stylus before recording; clicks are not removed by the plugin.
+- **Half a side.** Recording only part of a side is fine: tracks that are not in the recording are left out, and
+  a track cut at the end is not exported unless you check it.
+- **Lengths from the sleeve.** If MusicBrainz does not have your release, type the lengths from the sleeve into
+  the Length column, top to bottom, and check the boundaries by ear with ▶.
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| The meter shows nothing | Settings → Audio In: device and inputs; the gain on the card; is the source playing |
+| "The sound card is used by another program" | another player or program has the card open; stop it, or set a different input device |
+| Rate not supported | choose a resolution the settings page offers for that card |
+| Listening is late | the listening delay (3 s) plus the player's buffer; lower the delay in the settings if your network is stable |
+| Wrong track boundaries | check orange boundaries first; move them with the arrow keys and ▶; markers help where tracks run together |
+| Move to library refused | a folder with that name exists in the chosen place; pick another name or folder |
+
+The plugin log is in the Lyrion server log (Settings → Advanced → Logging, `plugin.audioin`). Each exported
+album also gets an `audioin.log` with the boundaries and the commands used.
 
 ## Uninstall
 
@@ -71,7 +220,11 @@ card's own "direct monitor".
 curl -fsSL https://github.com/nas963/lyrion-audioin-plugin/releases/latest/download/get.sh | sudo bash -s uninstall
 ```
 
-Removes the plugin, `/etc/tmpfiles.d/audioin.conf` and the AudioIn block from Material's `custom.js` (the
-rest of the file is untouched). Recordings and albums (AudioIn-Rips) stay.
+Removes the plugin, `/etc/tmpfiles.d/audioin.conf` and the AudioIn block from Material's `custom.js` (the rest of
+the file is untouched). Recordings and albums (AudioIn-Rips) stay.
 
-Guide in Serbian: [packaging/README.md](packaging/README.md). Integration into Audio$OS: [INTEGRATION.md](INTEGRATION.md).
+Integration into Audio$OS: [INTEGRATION.md](INTEGRATION.md).
+
+## License
+
+GPL-2.0, see [LICENSE](LICENSE).

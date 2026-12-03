@@ -7,6 +7,7 @@ use lib 't/lib';
 # Export: a synthetic side -> take.flac, analysis -> tracks, export into FLACs with tags,
 # a bit-identical cut (the decoded samples of a track = the same range of the take).
 
+use Encode ();
 use File::Temp ();
 use Plugins::AudioIn::Analyze;
 use Plugins::AudioIn::Export;
@@ -34,7 +35,7 @@ my $p = Plugins::AudioIn::Peaks->new(rate => $rate);
 my $an = Plugins::AudioIn::Analyze::analyze(peaks => Plugins::AudioIn::Peaks::parse($p->add($rec->{pcm}) . $p->flush), rate => $rate);
 is(scalar @{ $an->{tracks} }, 4, 'analysis: 4 tracks');
 
-my @titles = ('First', 'Second: part/2', 'Third é', 'Fourth ü');
+my @titles = ('First', 'Second: part/2', 'Third é', "Fourth \x{fc}\x{2026} it\x{2019}s");    # the last one: characters above latin-1
 my @tracks = map { { start => $an->{tracks}[$_]{start}, end => $an->{tracks}[$_]{end}, title => $titles[$_], keep => 1 } } 0 .. 3;
 $tracks[2]{keep} = 0;    # the third is not saved
 my $s = {
@@ -43,7 +44,10 @@ my $s = {
 		tracks => \@tracks } ] }, { name => 'B', takes => [] } ],
 };
 
-my ($plan, $err) = Plugins::AudioIn::Export::plan(session => $s, take_path => sub { $take }, root => "$dir/out", res_tag => 1);
+# the root as a character string (as it comes from the prefs): the file names must still be encoded only once
+my $root = "$dir/out";
+utf8::upgrade($root);
+my ($plan, $err) = Plugins::AudioIn::Export::plan(session => $s, take_path => sub { $take }, root => $root, res_tag => 1);
 ok($plan, 'plan') or diag $err;
 is($plan->{dir}, "$dir/out/Test Dvořák/Album Č (1979) [24-8]", 'album folder with the year and resolution');
 is(scalar @{ $plan->{tracks} }, 3, 'only checked tracks are exported');
@@ -57,7 +61,7 @@ my ($none) = Plugins::AudioIn::Export::plan(session => { parts => [] }, take_pat
 ok(!$none, 'no tracks, no plan');
 
 my $ex = Plugins::AudioIn::Export->new(spawn => sub { Plugins::AudioIn::Jobs->spawn(@_) });
-my ($ok) = $ex->start(plan => $plan, session => $s->{id}, root => "$dir/out", flac => $flac, level => 0);
+my ($ok) = $ex->start(plan => $plan, session => $s->{id}, root => $root, flac => $flac, level => 0);
 ok($ok, 'export started');
 my ($ok2, $e2) = $ex->start(plan => $plan, session => $s->{id}, root => "$dir/out");
 is($e2->{error}, 'export_busy', 'a second export while one runs: busy');
@@ -68,6 +72,8 @@ is($last->{total}, 3, '3 tracks');
 my $out = $plan->{dir};
 ok(-f "$out/01 - First.flac", 'first track');
 ok(-f "$out/audioin.log", 'export log');
+my $uni = Encode::encode('UTF-8', "$out/$plan->{tracks}[2]{file}");
+ok(-f $uni, 'a title above latin-1: the file name is UTF-8, encoded once') or diag explain [ glob("$dir/out/*/*/03*") ];
 ok(!-d "$dir/out/.export-tmp/$s->{id}", 'temporary folder removed');
 
 for my $i (0, 1) {

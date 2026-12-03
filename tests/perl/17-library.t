@@ -97,4 +97,26 @@ my ($ok, $merr) = Plugins::AudioIn::Library::move("$rips/Enigma/The Cross of Cha
 ok($ok, 'moved') or diag $merr;
 ok(-d $fs->("$cd/Enigma/The Cross of Changes"), 'at the destination');
 ok(!-d $fs->("$rips/Enigma"), 'an empty artist folder in the rip folder removed');
+
+# deleting an exported album (to free space): only inside the rips root, never hidden folders or the root
+$mk->("$rips/Vangelis/Albedo 0.39 (1976)");
+$mk->("$rips/Vangelis/Heaven and Hell (1975)");
+$mk->("$rips/.sessions/20261203-104044");
+my ($dok, $derr) = Plugins::AudioIn::Library::delete_rip("$rips/Vangelis/Albedo 0.39 (1976)", $rips);
+ok($dok && !-d $fs->("$rips/Vangelis/Albedo 0.39 (1976)"), 'delete: the album folder is gone') or diag $derr;
+ok(-d $fs->("$rips/Vangelis"), 'delete: the artist folder stays while it has another album');
+($dok) = Plugins::AudioIn::Library::delete_rip("$rips/Vangelis/Heaven and Hell (1975)", $rips);
+ok($dok && !-d $fs->("$rips/Vangelis"), 'delete: the last album takes the empty artist folder with it');
+(undef, $derr) = Plugins::AudioIn::Library::delete_rip("$rips/.sessions/20261203-104044", $rips);
+is($derr, 'outside_rips', 'delete: never a hidden folder (the recordings)');
+ok(-d $fs->("$rips/.sessions/20261203-104044"), 'delete: the recordings are still there');
+(undef, $derr) = Plugins::AudioIn::Library::delete_rip($rips, $rips);
+is($derr, 'outside_rips', 'delete: never the rips root');
+(undef, $derr) = Plugins::AudioIn::Library::delete_rip("$rips/../CD", $rips);
+is($derr, 'outside_rips', 'delete: no ..');
+(undef, $derr) = Plugins::AudioIn::Library::delete_rip("$cd/Enigma/Taken", $rips);
+is($derr, 'outside_rips', 'delete: never in the library');
+ok(-d $fs->("$cd/Enigma/Taken"), 'delete: the library folder is untouched');
+(undef, $derr) = Plugins::AudioIn::Library::delete_rip("$rips/Nobody/Nothing", $rips);
+is($derr, 'not_found', 'delete: a missing folder');
 done_testing;

@@ -235,8 +235,8 @@ PLUGIN_AUDIOIN_UI_ANALYZE
 	SR	Ponovo predloži pesme
 
 PLUGIN_AUDIOIN_UI_EDITOR_HELP
-	EN	Click the waveform to set the cursor, drag a boundary to move it. ▶ plays from 3 s before the track start on the selected player.
-	SR	Klik na talasni oblik postavlja kursor, granica se pomera prevlačenjem. ▶ pušta od 3 s pre početka pesme na izabranom plejeru.
+	EN	Click the waveform to set the cursor; click or drag a boundary to select and move it. Left/Right arrows move the selected boundary by 1 s, with Shift by 0.1 s; Space plays around it. Start and length can be typed in the table (m:ss.s); Up/Down arrows there move the boundary too.
+	SR	Klik na talasni oblik postavlja kursor; klik ili prevlačenje granice je bira i pomera. Strelice levo/desno pomeraju izabranu granicu za 1 s, uz Shift za 0,1 s; razmak pušta deo oko nje. Početak i trajanje mogu da se upišu u tabelu (m:ss.s); i tamo strelice gore/dole pomeraju granicu.
 
 PLUGIN_AUDIOIN_UI_KEEP
 	EN	Keep
@@ -379,8 +379,8 @@ PLUGIN_AUDIOIN_SET_LISTEN_DELAY
 	SR	Kašnjenje slušanja (s)
 
 PLUGIN_AUDIOIN_SET_LISTEN_DELAY_DESC
-	EN	Players start this far behind the input; it absorbs clock differences between the card and the player.
-	SR	Plejeri počinju ovoliko iza ulaza; to pokriva razliku taktova kartice i plejera.
+	EN	Players start this far behind the input; it absorbs clock differences between the card and the player and network hiccups. The player's own buffer adds a few seconds more. With wired players on a stable network 1-2 s is usually enough; raise it if listening stutters (often with Wi-Fi players).
+	SR	Plejeri počinju ovoliko iza ulaza; to pokriva razliku taktova kartice i plejera i zastoje mreže. Bafer plejera dodaje još nekoliko sekundi. Sa plejerima na kablu i stabilnom mrežom obično je dovoljno 1-2 s; povećaj ako slušanje secka (često kod plejera na Wi-Fi-ju).
 
 PLUGIN_AUDIOIN_SET_REACTION
 	EN	Marker reaction time (s)
@@ -637,3 +637,307 @@ PLUGIN_AUDIOIN_MENU_STOPPED
 PLUGIN_AUDIOIN_MENU_NEXT_PART
 	EN	Next side selected. Turn the record over and press Record.
 	SR	Izabrana je sledeća strana. Okreni ploču i pritisni Snimaj.
+
+PLUGIN_AUDIOIN_UI_UNTITLED
+	EN	Recording of %s
+	SR	Snimak od %s
+
+PLUGIN_AUDIOIN_UI_RECORDED_AT
+	EN	recorded %s
+	SR	snimljeno %s
+
+PLUGIN_AUDIOIN_UI_FLOOR
+	EN	noise floor %s dBFS, silence below %s dBFS
+	SR	šum %s dBFS, tišina ispod %s dBFS
+
+PLUGIN_AUDIOIN_UI_ED_SAVE
+	EN	Save tracks
+	SR	Sačuvaj pesme
+
+PLUGIN_AUDIOIN_UI_TIP_SAVE
+	EN	Stores the boundaries, titles and checkmarks of this recording on the server, so you can continue later. Nothing is written to the music library.
+	SR	Čuva granice, naslove i oznake ovog snimka na serveru, pa možeš da nastaviš kasnije. U muzičku biblioteku se ništa ne upisuje.
+
+PLUGIN_AUDIOIN_UI_TIP_EXPORT
+	EN	Saves the tracks, then writes the checked ones as tagged FLAC files into a new album folder in the recordings folder. "Move to library" in the session then puts the album into the music library.
+	SR	Čuva pesme, pa označene upisuje kao FLAC fajlove sa tagovima u novu fasciklu albuma u fascikli snimaka. Zatim "Premesti u biblioteku" u sesiji stavlja album u muzičku biblioteku.
+
+PLUGIN_AUDIOIN_UI_TIP_SPLIT
+	EN	Adds a track boundary at the cursor (click the waveform first)
+	SR	Dodaje granicu pesme na mestu kursora (prvo klikni na talasni oblik)
+
+PLUGIN_AUDIOIN_UI_TIP_ANALYZE
+	EN	Finds the track boundaries again from the pauses, the markers and the album durations. Unsaved changes are lost.
+	SR	Ponovo traži granice pesama po pauzama, markerima i trajanjima sa albuma. Nesačuvane izmene se gube.
+
+PLUGIN_AUDIOIN_UI_TIP_ZOOM_IN
+	EN	Zoom in
+	SR	Uvećaj
+
+PLUGIN_AUDIOIN_UI_TIP_ZOOM_OUT
+	EN	Zoom out
+	SR	Umanji
+
+PLUGIN_AUDIOIN_UI_TIP_STOP
+	EN	Stop listening
+	SR	Zaustavi slušanje
+
+PLUGIN_AUDIOIN_UI_TIP_PLAY
+	EN	Listen to the start of this track (from 3 s before; stops by itself)
+	SR	Preslušaj početak ove pesme (od 3 s ranije; staje samo)
+
+PLUGIN_AUDIOIN_UI_TIP_MERGE
+	EN	Merge with the previous track
+	SR	Spoji sa prethodnom pesmom
+
+PLUGIN_AUDIOIN_UI_TIP_KEEP
+	EN	Export this track
+	SR	Izvezi ovu pesmu
+
+PLUGIN_AUDIOIN_UI_TIP_START
+	EN	Track start (m:ss.s). Type a time, or use the Up/Down arrows (with Shift: 0.1 s).
+	SR	Početak pesme (m:ss.s). Upiši vreme ili koristi strelice gore/dole (uz Shift: 0,1 s).
+
+PLUGIN_AUDIOIN_UI_TIP_LENGTH
+	EN	Track length (m:ss.s), e.g. from the record sleeve. Changing it moves the end of the track.
+	SR	Trajanje pesme (m:ss.s), npr. sa omota ploče. Promena pomera kraj pesme.
+
+PLUGIN_AUDIOIN_UI_PARTIAL
+	EN	cut
+	SR	odsečena
+
+PLUGIN_AUDIOIN_UI_TIP_PARTIAL
+	EN	The recording ends inside this track, so it is not exported unless you check it.
+	SR	Snimak se završava usred ove pesme, pa se ne izvozi dok je ne označiš.
+
+PLUGIN_AUDIOIN_UI_BOUNDARY_AT
+	EN	Boundary: %s
+	SR	Granica: %s
+
+PLUGIN_AUDIOIN_UI_CURSOR_AT
+	EN	Cursor: %s
+	SR	Kursor: %s
+
+PLUGIN_AUDIOIN_UI_DROPPED_OUTSIDE
+	EN	%s tracks were beyond the end of the recording and were left out. Save to keep this.
+	SR	Izostavljeno je %s pesama koje su bile iza kraja snimka. Sačuvaj da bi to ostalo.
+
+PLUGIN_AUDIOIN_UI_BAD_TIME
+	EN	Write the time as m:ss.s, for example 3:05.2
+	SR	Upiši vreme kao m:ss.s, na primer 3:05.2
+
+PLUGIN_AUDIOIN_UI_BAD_TRACKS
+	EN	Not saved: track %s has no length or lies outside the recording.
+	SR	Nije sačuvano: pesma %s nema trajanje ili je van snimka.
+
+PLUGIN_AUDIOIN_UI_SAVING
+	EN	Saving...
+	SR	Čuvam...
+
+PLUGIN_AUDIOIN_UI_SAVED_N
+	EN	Saved: %s tracks, %s of them checked for export.
+	SR	Sačuvano: %s pesama, od toga %s označeno za izvoz.
+
+PLUGIN_AUDIOIN_UI_NOTHING_TO_EXPORT
+	EN	No track is checked for export.
+	SR	Nijedna pesma nije označena za izvoz.
+
+PLUGIN_AUDIOIN_UI_EXPORT_STARTED
+	EN	Export started...
+	SR	Izvoz je počeo...
+
+PLUGIN_AUDIOIN_UI_EXPORT_DONE
+	EN	Exported %s tracks to %s.
+	SR	Izvezeno %s pesama u %s.
+
+PLUGIN_AUDIOIN_UI_PREVIEWING
+	EN	Playing on %s from 3 s before %s; stops by itself after %s s.
+	SR	Svira na %s od 3 s pre %s; staje samo posle %s s.
+
+PLUGIN_AUDIOIN_UI_PREVIEW_STOPPED
+	EN	Stopped.
+	SR	Zaustavljeno.
+
+PLUGIN_AUDIOIN_UI_CONFIRM_DISCARD
+	EN	There are unsaved changes. Discard them?
+	SR	Ima nesačuvanih izmena. Odbaciti ih?
+
+PLUGIN_AUDIOIN_UI_NEED_CURSOR
+	EN	Click the waveform where the new boundary should be first.
+	SR	Prvo klikni na talasni oblik gde treba nova granica.
+
+PLUGIN_AUDIOIN_UI_ANALYZING
+	EN	Looking for tracks...
+	SR	Tražim pesme...
+
+PLUGIN_AUDIOIN_UI_ANALYZED
+	EN	Suggested %s tracks.
+	SR	Predloženo je %s pesama.
+
+PLUGIN_AUDIOIN_ERR_BAD_TRACKS
+	EN	The tracks overlap or lie outside the recording.
+	SR	Pesme se preklapaju ili su van snimka.
+
+PLUGIN_AUDIOIN_ERR_NO_TAKE
+	EN	This recording no longer exists.
+	SR	Ovaj snimak više ne postoji.
+
+PLUGIN_AUDIOIN_UI_TIP_OPEN
+	EN	Opens the input (sound card), so the level meter shows the signal. Listening and recording open it by themselves.
+	SR	Otvara ulaz (zvučnu karticu), pa merač pokazuje signal. Slušanje i snimanje ga otvaraju sami.
+
+PLUGIN_AUDIOIN_UI_TIP_CLOSE
+	EN	Closes the input and frees the sound card. Not possible while recording.
+	SR	Zatvara ulaz i oslobađa zvučnu karticu. Nije moguće dok traje snimanje.
+
+PLUGIN_AUDIOIN_UI_TIP_LISTEN
+	EN	Plays the input live on the selected player. Pause works like a timeshift: it continues from where it stopped.
+	SR	Pušta ulaz uživo na izabranom plejeru. Pauza radi kao timeshift: nastavlja od mesta gde je stala.
+
+PLUGIN_AUDIOIN_UI_TIP_LIVE
+	EN	Jumps back to live after a pause (the timeshift delay is dropped).
+	SR	Vraća na uživo posle pauze (odlaganje od pauze se odbacuje).
+
+PLUGIN_AUDIOIN_UI_TIP_RECORD
+	EN	Starts recording the selected side or part. A few seconds from before the click are included.
+	SR	Počinje snimanje izabrane strane ili dela. Uključeno je i nekoliko sekundi pre klika.
+
+PLUGIN_AUDIOIN_UI_TIP_PAUSE
+	EN	Pauses or resumes the recording; the pause is noted as a track boundary.
+	SR	Pauzira ili nastavlja snimanje; pauza se beleži kao granica pesme.
+
+PLUGIN_AUDIOIN_UI_TIP_MARKER
+	EN	While recording: a new track starts here. The marker goes where the listening player is (or a moment back); Analyze then moves it onto the nearest pause.
+	SR	Tokom snimanja: ovde počinje nova pesma. Marker ide tamo gde je plejer koji sluša (ili malo unazad); Analiza ga zatim pomera na najbližu pauzu.
+
+PLUGIN_AUDIOIN_UI_TIP_STOP_REC
+	EN	Stops the recording; the take is then analyzed and can be edited.
+	SR	Zaustavlja snimanje; snimak se zatim analizira i može da se uređuje.
+
+PLUGIN_AUDIOIN_UI_TIP_NEXT_PART
+	EN	Selects the next side (turn the record or the cassette over), then press Record.
+	SR	Bira sledeću stranu (okreni ploču ili kasetu), pa pritisni Snimaj.
+
+PLUGIN_AUDIOIN_UI_TIP_SAVE_ALBUM
+	EN	Saves the source, artist, album title and year of this album.
+	SR	Čuva izvor, izvođača, naziv i godinu ovog albuma.
+
+PLUGIN_AUDIOIN_UI_TIP_NEW_ALBUM
+	EN	Starts a new album (session) for the next record or cassette.
+	SR	Počinje novi album (sesiju) za sledeću ploču ili kasetu.
+
+PLUGIN_AUDIOIN_UI_TIP_MB_SEARCH
+	EN	Searches MusicBrainz by artist and album title; the chosen release fills in titles, track lengths and the cover.
+	SR	Traži na MusicBrainz-u po izvođaču i nazivu albuma; izabrano izdanje popunjava naslove, trajanja pesama i omot.
+
+PLUGIN_AUDIOIN_UI_TIP_INPUT_CARD
+	EN	The sound card input the analog source (turntable, cassette deck, tuner...) is connected to. Device and format are chosen in the plugin settings.
+	SR	Ulaz zvučne kartice na koji je povezan analogni izvor (gramofon, kasetofon, tjuner...). Uređaj i format se biraju u podešavanjima plugina.
+
+PLUGIN_AUDIOIN_UI_TIP_METER
+	EN	Input level (peak) per channel. For recording, the loudest parts should stay below -3 dBFS; red means too loud.
+	SR	Nivo ulaza (vršni) po kanalu. Za snimanje najglasniji delovi treba da ostanu ispod -3 dBFS; crveno znači preglasno.
+
+PLUGIN_AUDIOIN_UI_TIP_LISTEN_CARD
+	EN	Listen to the source through Lyrion on any player, also while recording.
+	SR	Slušaj izvor preko Lyrion-a na bilo kom plejeru, i dok traje snimanje.
+
+PLUGIN_AUDIOIN_UI_TIP_PLAYER
+	EN	The player for listening, previews and track markers.
+	SR	Plejer za slušanje, preslušavanje i markere pesama.
+
+PLUGIN_AUDIOIN_UI_TIP_RECORDING_CARD
+	EN	Record a whole side or part; the tracks are split afterwards in the editor.
+	SR	Snimaj celu stranu ili deo; pesme se posle dele u editoru.
+
+PLUGIN_AUDIOIN_UI_TIP_PART
+	EN	The side (A, B...) or part that will be recorded.
+	SR	Strana (A, B...) ili deo koji će se snimati.
+
+PLUGIN_AUDIOIN_UI_TIP_REC_TIME
+	EN	Length of the current recording.
+	SR	Trajanje tekućeg snimka.
+
+PLUGIN_AUDIOIN_UI_TIP_ALBUM_CARD
+	EN	The album (session) the recordings belong to: its details, MusicBrainz data, cover and exports.
+	SR	Album (sesija) kome snimci pripadaju: podaci, MusicBrainz, omot i izvozi.
+
+PLUGIN_AUDIOIN_UI_TIP_SOURCE
+	EN	What is being recorded; it decides the sides offered and helps the MusicBrainz search.
+	SR	Šta se snima; od toga zavise ponuđene strane, a pomaže i pretragu MusicBrainz-a.
+
+PLUGIN_AUDIOIN_UI_TIP_ARTIST
+	EN	Album artist, also used for the MusicBrainz search and the library folder.
+	SR	Izvođač albuma; koristi se i za pretragu MusicBrainz-a i fasciklu u biblioteci.
+
+PLUGIN_AUDIOIN_UI_TIP_ALBUM
+	EN	Album title, also used for the MusicBrainz search and the folder name.
+	SR	Naziv albuma; koristi se i za pretragu MusicBrainz-a i ime fascikle.
+
+PLUGIN_AUDIOIN_UI_TIP_YEAR
+	EN	Release year (four digits).
+	SR	Godina izdanja (četiri cifre).
+
+PLUGIN_AUDIOIN_UI_TIP_CLOSE_EDITOR
+	EN	Close the editor (asks first if there are unsaved changes).
+	SR	Zatvori editor (pita ako ima nesačuvanih izmena).
+
+PLUGIN_AUDIOIN_UI_TIP_SESSIONS_CARD
+	EN	All albums (sessions) recorded so far; Select opens one.
+	SR	Svi dosad snimani albumi (sesije); Izaberi otvara jedan.
+
+PLUGIN_AUDIOIN_UI_TIP_WAVE
+	EN	Click: cursor. Click or drag a boundary: select and move it. Arrows: move by 1 s (Shift: 0.1 s). Space: listen.
+	SR	Klik: kursor. Klik ili prevlačenje granice: izbor i pomeranje. Strelice: pomeraj za 1 s (Shift: 0,1 s). Razmak: slušaj.
+
+PLUGIN_AUDIOIN_UI_TIP_SELECT_SESSION
+	EN	Make this album the current one: recordings go into it and its takes can be edited.
+	SR	Učini ovaj album tekućim: snimci idu u njega i njegovi snimci mogu da se uređuju.
+
+PLUGIN_AUDIOIN_UI_TIP_EDIT_TAKE
+	EN	Open this recording in the track editor.
+	SR	Otvori ovaj snimak u editoru pesama.
+
+PLUGIN_AUDIOIN_UI_TIP_MOVE
+	EN	Move the exported album into a folder of your music library (you choose where).
+	SR	Premesti izvezeni album u fasciklu muzičke biblioteke (biraš gde).
+
+PLUGIN_AUDIOIN_UI_TIP_MB_APPLY
+	EN	Use this release: titles, track lengths and cover, then the recorded sides are analyzed again.
+	SR	Koristi ovo izdanje: naslovi, trajanja i omot, a snimljene strane se ponovo analiziraju.
+
+PLUGIN_AUDIOIN_UI_MOVING
+	EN	Moving to the library...
+	SR	Premeštam u biblioteku...
+
+PLUGIN_AUDIOIN_UI_MOVE_STARTED
+	EN	Moving to %s. The album card shows when it is in the library.
+	SR	Premeštam u %s. Kartica albuma pokazuje kad je u biblioteci.
+
+PLUGIN_AUDIOIN_UI_DELETE_RIP
+	EN	Delete
+	SR	Obriši
+
+PLUGIN_AUDIOIN_UI_TIP_DELETE_RIP
+	EN	Deletes this exported album from the recordings folder to free space. The recording stays, so the album can be exported again.
+	SR	Briše ovaj izvezeni album iz fascikle snimaka da bi se oslobodio prostor. Snimak ostaje, pa album može ponovo da se izveze.
+
+PLUGIN_AUDIOIN_UI_CONFIRM_DELETE_RIP
+	EN	Delete the exported album %s? The recording itself stays.
+	SR	Obrisati izvezeni album %s? Sam snimak ostaje.
+
+PLUGIN_AUDIOIN_UI_RIP_DELETED
+	EN	Deleted: %s
+	SR	Obrisano: %s
+
+PLUGIN_AUDIOIN_ERR_DELETE_FAILED
+	EN	The folder could not be deleted (permissions?).
+	SR	Fascikla nije mogla da se obriše (dozvole?).
+
+PLUGIN_AUDIOIN_ERR_BUSY_EXPORT
+	EN	Wait until the export or the move is finished.
+	SR	Sačekaj da se završi izvoz ili premeštanje.
+
+PLUGIN_AUDIOIN_UI_PART_WAITING
+	EN	not recorded yet (%s tracks from the release)
+	SR	još nije snimljeno (%s pesama iz izdanja)

@@ -3,7 +3,11 @@
 
   var data = JSON.parse(document.getElementById('audioin-data').textContent || '{}');
   var S = data.strings || {};
-  function t(k) { return S[k] || k; }
+  // t('KEY', [a, b]): %s in the text are replaced in order
+  function t(k, args) {
+    var s = S[k] || k, i = 0;
+    return args ? s.replace(/%s/g, function () { var v = args[i++]; return v === undefined ? '' : String(v); }) : s;
+  }
   function $(id) { return document.getElementById(id); }
 
   document.title = t('TITLE');
@@ -11,8 +15,79 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
     el.textContent = t(el.getAttribute('data-t'));
   });
+  // tooltips; icon buttons also get the text as their accessible name. A disabled button gets no mouse events,
+  // so the tooltip also sits on a wrapper around it (CSS: disabled buttons let the pointer through to the wrapper).
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tip]'), function (el) {
+    el.title = t(el.getAttribute('data-tip'));
+    if (el.classList.contains('icon')) el.setAttribute('aria-label', el.title);
+    if (el.tagName !== 'BUTTON') return;
+    var w = document.createElement('span');
+    w.className = 'tipwrap'; w.title = el.title;
+    el.parentNode.insertBefore(w, el);
+    w.appendChild(el);
+  });
 
-  var partsKey = null;
+  // ---------- Material Skin (iframe): the same colors and font as the AudioCD page ----------
+  function parentDoc() {
+    try { if (window.parent && window.parent !== window && window.parent.document) return window.parent.document; } catch (e) { /* another origin */ }
+    return null;
+  }
+  function materialVar(pdoc, name) {
+    var v = '';
+    try { v = window.parent.getComputedStyle(pdoc.documentElement).getPropertyValue(name).trim(); } catch (e) { /* ignore */ }
+    if (v && !/^var\(/.test(v)) return v;
+    try { v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); } catch (e) { /* ignore */ }
+    return /^var\(/.test(v) ? '' : v;
+  }
+  function parseColor(v) {
+    if (!v) return null;
+    v = String(v).trim();
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
+    if (m) {
+      var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+      return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16), 1];
+    }
+    m = /^rgba?\(([^)]+)\)$/i.exec(v);
+    if (!m) return null;
+    var n = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);
+    if (n.length < 3 || n.some(isNaN)) return null;
+    return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1];
+  }
+  function luma(c) { return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; }
+  function cssColor(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + c[3] + ')'; }
+  function adoptMaterial() {
+    var pdoc = parentDoc();
+    if (!pdoc || !(pdoc.getElementById('iframe-page') || pdoc.querySelector('.v-application') || materialVar(pdoc, '--background-color'))) return;
+    var root = document.documentElement;
+    root.classList.add('embedded');
+    var bg = parseColor(materialVar(pdoc, '--background-color')) || parseColor(materialVar(pdoc, '--std-background-color'));
+    if (!bg) return;
+    var dark = luma(bg) < 0.5;
+    var text = parseColor(materialVar(pdoc, dark ? '--light-text-color' : '--dark-text-color')) || (dark ? [237, 236, 231, 1] : [51, 51, 51, 1]);
+    var o = {};
+    o['--bg'] = cssColor(bg);
+    o['--card'] = cssColor(parseColor(materialVar(pdoc, '--std-popup-background-color')) || parseColor(materialVar(pdoc, '--popup-background-color')) || bg);
+    o['--text'] = cssColor(text);
+    o['--muted'] = cssColor([text[0], text[1], text[2], 0.7]);
+    o['--line'] = cssColor([text[0], text[1], text[2], 0.2]);
+    o['--btn'] = cssColor([text[0], text[1], text[2], 0.12]);
+    o['--btn-hover'] = cssColor([text[0], text[1], text[2], 0.22]);
+    o['--bar'] = o['--btn'];
+    var accent = parseColor(materialVar(pdoc, '--primary-color'));
+    if (accent) { o['--accent'] = cssColor(accent); o['--accent-text'] = luma(accent) > 0.6 ? '#111111' : '#ffffff'; }
+    root.setAttribute('data-theme', dark ? 'dark' : 'light');
+    root.style.colorScheme = dark ? 'dark' : 'light';
+    Object.keys(o).forEach(function (k) { root.style.setProperty(k, o[k]); });
+    var family = '';
+    try { family = window.parent.getComputedStyle(pdoc.body).fontFamily; } catch (e) { /* ignore */ }
+    if (family && !/^["']?(times|serif)/i.test(family)) root.style.setProperty('--font', family);
+    var fs = materialVar(pdoc, '--std-font-size');
+    if (/^[0-9.]+px$/.test(fs)) root.style.setProperty('--font-size', fs);
+  }
+  adoptMaterial();
+  window.addEventListener('load', adoptMaterial);    // Material copies its variables only after loading
+
+  var partsKey = null, formKey, sessionsById = {};
   var state = null, busy = false, players = [], peakHold = [null, null], peakAt = [0, 0];
 
   function rpc(player, cmd) {
@@ -22,9 +97,11 @@
     }).then(function (r) { return r.json(); }).then(function (j) { return j.result || {}; });
   }
 
-  function msg(text) {
+  // msg(text, 'ok'|'err'|undefined) at the top of the page
+  function msg(text, kind) {
     var m = $('msg');
     m.textContent = text || '';
+    m.className = 'msg' + (kind ? ' ' + kind : text ? ' err' : '');
     m.hidden = !text;
   }
 
@@ -80,7 +157,7 @@
     if (document.hidden || !state || !state.input || !state.input.open) { drawMeter(null); return; }
     rpc('', ['audioin', 'meter']).then(function (r) {
       drawMeter(r.meter);
-      meterTimer = setTimeout(meterLoop, 250);
+      meterTimer = setTimeout(meterLoop, 100);
     }, function () { meterTimer = setTimeout(meterLoop, 1000); });
   }
 
@@ -136,22 +213,28 @@
     $('b-next').disabled = !ses;
 
     // session: form (does not touch a field the user is editing)
-    if (ses && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
-      var m = ses.meta || {};
-      $('s-type').value = ses.type || 'vinyl';
+    // without a current album the fields are emptied (old values would look like an album that is not there)
+    var sesKey = ses ? ses.id : null;
+    if (sesKey !== formKey || (ses && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT')) {
+      formKey = sesKey;
+      var m = ses ? ses.meta || {} : {};
+      if (ses) $('s-type').value = ses.type || 'vinyl';
       $('s-artist').value = m.artist || '';
       $('s-album').value = m.album || '';
       $('s-year').value = m.year || '';
     }
     var parts = $('parts');
-    var key = JSON.stringify(ses ? ses.parts : null);
+    var key = JSON.stringify([ses ? ses.parts : null, cur]);
     if (key === partsKey) return;    // drawn only when it changes (the buttons do not flicker)
     partsKey = key;
     parts.innerHTML = '';
+    // a part without recordings is shown only when it is the selected one or the release has tracks for it
+    // (the other default parts are still offered in the part choice above)
     if (ses) ses.parts.forEach(function (p) {
+      if (!p.takes.length && p.name !== cur && !p.mb_tracks) return;
       var div = document.createElement('div'); div.className = 'part';
       var b = document.createElement('b'); b.textContent = p.name; div.appendChild(b);
-      if (!p.takes.length) div.appendChild(document.createTextNode(' ' + t('UI_NONE')));
+      if (!p.takes.length) div.appendChild(document.createTextNode(' ' + (p.mb_tracks ? t('UI_PART_WAITING', [p.mb_tracks]) : t('UI_NONE'))));
       p.takes.forEach(function (tk) {
         var x = document.createElement('div'); x.className = 'take';
         var bits = [tk.name, fmtTime(tk.seconds), t('UI_MARKERS') + ': ' + tk.markers];
@@ -160,7 +243,7 @@
         if (!tk.ok) bits.push('✕');
         x.textContent = bits.join(' · ') + ' ';
         if (tk.ok) {
-          var eb = document.createElement('button'); eb.className = 'ghost icon'; eb.textContent = t('UI_EDIT');
+          var eb = document.createElement('button'); eb.className = 'small'; eb.textContent = t('UI_EDIT'); eb.title = t('UI_TIP_EDIT_TAKE');
           eb.onclick = function () { openEditor(ses.id, tk.name); };
           x.appendChild(eb);
         }
@@ -170,10 +253,16 @@
     });
   }
 
+  // session id 20261203-104044 -> "2026-12-03 10:40" (when the recording session was created)
+  function sessionDate(id) {
+    var m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(id || '');
+    return m ? m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5] : (id || '');
+  }
+
   function sessionTitle(ses) {
     var m = ses.meta || {};
-    var name = [m.artist, m.album].filter(Boolean).join(' – ');
-    return (name || ses.id) + (m.year ? ' (' + m.year + ')' : '');
+    var name = [m.artist, m.album].filter(Boolean).join(' - ');
+    return name ? name + (m.year ? ' (' + m.year + ')' : '') : t('UI_UNTITLED', [sessionDate(ses.id)]);
   }
 
   var refreshTimer = null;
@@ -208,13 +297,18 @@
     rpc('', ['audioin', 'sessions']).then(function (r) {
       var ul = $('sessions');
       ul.innerHTML = '';
+      sessionsById = {};
       (r.sessions || []).forEach(function (s) {
+        sessionsById[s.id] = s;
         var li = document.createElement('li');
         var takes = 0;
         s.parts.forEach(function (p) { takes += p.takes.length; });
         var span = document.createElement('span');
-        span.textContent = sessionTitle(s) + ' · ' + t('UI_TAKES') + ': ' + takes;
-        var b = document.createElement('button'); b.className = 'ghost'; b.textContent = t('UI_SELECT');
+        span.textContent = sessionTitle(s);
+        var sub = document.createElement('span'); sub.className = 'sub';
+        sub.textContent = sessionDate(s.id) + ' · ' + t('UI_TAKES') + ': ' + takes;
+        span.appendChild(sub);
+        var b = document.createElement('button'); b.className = 'small'; b.textContent = t('UI_SELECT'); b.title = t('UI_TIP_SELECT_SESSION');
         b.onclick = function () { cmd(['session_select', 'id:' + s.id]).then(loadSessions); };
         li.appendChild(span); li.appendChild(b);
         ul.appendChild(li);
@@ -262,11 +356,11 @@
       list.forEach(function (x) {
         var li = document.createElement('li');
         var d = document.createElement('div'); d.className = 'mb-t';
-        var a = document.createElement('div'); a.textContent = x.artist + ' – ' + x.title; if (x.match) a.className = 'hit';
+        var a = document.createElement('div'); a.textContent = x.artist + ' - ' + x.title; if (x.match) a.className = 'hit';
         var b = document.createElement('div'); b.className = 'mb-sub';
         b.textContent = [x.formats, x.date, x.country, x.label, x.catno, x.tracks + ' ' + t('UI_TRACKS_N')].filter(Boolean).join(' · ');
         d.appendChild(a); d.appendChild(b);
-        var btn = document.createElement('button'); btn.className = 'ghost'; btn.textContent = t('UI_MB_APPLY');
+        var btn = document.createElement('button'); btn.className = 'small'; btn.textContent = t('UI_MB_APPLY'); btn.title = t('UI_TIP_MB_APPLY');
         btn.onclick = function () { mbApply(x.id); };
         li.appendChild(d); li.appendChild(btn);
         $('mb-list').appendChild(li);
@@ -307,18 +401,40 @@
       row.textContent = (x.moved ? t('UI_IN_LIBRARY') : t('UI_EXPORTED')) + ' ' + x.dir + (x.error ? ' (' + (S['ERR_' + String(x.error).toUpperCase()] || x.error) + ')' : '') + ' ';
       var last = i === list.length - 1 || list.slice(i + 1).every(function (y) { return y.moved; });
       if (!x.moved && last) {
-        var b = document.createElement('button'); b.className = 'ghost icon'; b.textContent = t('UI_MOVE');
-        b.onclick = function () {
-          var m = ses.meta || {};
-          window.FolderPicker.open({
-            prefix: 'audioin', t: t, artist: m.artist || '', name: String(x.dir).replace(/^.*\//, '').replace(/ \(\d+\)$/, ''),
-            rpc: function (args) { return rpc('', args); },
-            onPick: function (dir, name) { cmd(['move', 'id:' + ses.id, 'dir:' + dir, 'name:' + name]).then(loadSessions); }
-          });
-        };
+        var b = document.createElement('button'); b.className = 'small primary'; b.textContent = t('UI_MOVE'); b.title = t('UI_TIP_MOVE');
+        b.onclick = function () { pickLibrary(ses.id, ses.meta, x.dir); };
         row.appendChild(b);
       }
+      // an export still in the recordings folder can be deleted to free space (the recording stays)
+      if (!x.moved) {
+        var del = document.createElement('button'); del.className = 'small'; del.textContent = t('UI_DELETE_RIP'); del.title = t('UI_TIP_DELETE_RIP');
+        del.onclick = function () {
+          if (!window.confirm(t('UI_CONFIRM_DELETE_RIP', [x.dir]))) return;
+          rpc('', ['audioin', 'export_delete', 'id:' + ses.id, 'dir:' + x.dir]).then(function (r) {
+            msg(r.error ? errText(r) : t('UI_RIP_DELETED', [x.dir]), r.error ? 'err' : 'ok');
+            refresh(); loadSessions();
+          }, function () { msg(t('ERR_FAILED')); });
+        };
+        row.appendChild(del);
+      }
       box.appendChild(row);
+    });
+  }
+
+  // Folder choice for moving the last export of the session into the library (from the album card or the editor).
+  // Nothing is overwritten: the server refuses a destination that exists.
+  function pickLibrary(sid, meta, dir) {
+    window.FolderPicker.open({
+      prefix: 'audioin', t: t, artist: (meta || {}).artist || '', name: String(dir).replace(/^.*\//, '').replace(/ \(\d+\)$/, ''),
+      rpc: function (args) { return rpc('', args); },
+      onPick: function (to, name) {
+        if (ed && ed.sid === sid) edStatus(t('UI_MOVING'));
+        rpc('', ['audioin', 'move', 'id:' + sid, 'dir:' + to, 'name:' + name]).then(function (r) {
+          var text = r.error ? errText(r) : t('UI_MOVE_STARTED', [to + '/' + name]);
+          if (ed && ed.sid === sid) edStatus(text, r.error ? 'err' : 'ok'); else msg(text, r.error ? 'err' : 'ok');
+          refresh(); loadSessions();
+        }, function () { msg(t('ERR_FAILED')); });
+      }
     });
   }
 
@@ -332,41 +448,93 @@
   }
 
   // ---------- track editor ----------
-  var ed = null;    // { sid, take, data, tracks, zoom, cursor, sel, drag }
-  var HIT = 6;      // px around a boundary for grabbing
+  // ed: { sid, take, data, tracks, zoom, cursor, sel (track), bsel (selected boundary), drag, dirty, playing }
+  // Boundary k = start of track k; k == n = end of the last track.
+  var ed = null;
+  var HIT = 6;          // px around a boundary for grabbing
+  var PREVIEW_S = 10;   // a preview plays this long, then the server stops it
+  var previewTimer = null, exportWatch = false;
 
+  // seconds -> "m:ss.s" / "h:mm:ss.s"
   function fmtPrec(s) {
-    s = Math.max(0, s || 0);
-    var m = Math.floor(s / 60), r = s - m * 60;
-    return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+    var d = Math.max(0, Math.round((s || 0) * 10)), ds = d % 10, sec = Math.floor(d / 10) % 60, min = Math.floor(d / 600) % 60, h = Math.floor(d / 36000);
+    var tail = (sec < 10 ? '0' : '') + sec + '.' + ds;
+    return h ? h + ':' + (min < 10 ? '0' : '') + min + ':' + tail : min + ':' + tail;
+  }
+  // "m:ss.s", "h:mm:ss.s" or "ss.s" (a comma works too) -> seconds, or null
+  function parseTime(v) {
+    v = String(v || '').trim().replace(',', '.');
+    if (!/^\d+(?::\d{1,2}){0,2}(?:\.\d*)?$/.test(v)) return null;
+    var parts = v.split(':'), s = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var x = parseFloat(parts[i]);
+      if (i > 0 && x >= 60) return null;
+      s = s * 60 + x;
+    }
+    return s;
   }
 
-  function openEditor(sid, take) {
+  function edStatus(text, kind) {
+    var el = $('ed-status');
+    el.textContent = text || '';
+    el.className = 'msg' + (kind ? ' ' + kind : '');
+    el.hidden = !text;
+  }
+
+  function setDirty(v) {
+    ed.dirty = v;
+    $('ed-save').textContent = t('UI_ED_SAVE') + (v ? ' *' : '');
+  }
+
+  function openEditor(sid, take, after) {
     rpc('', ['audioin', 'take', 'id:' + sid, 'take:' + take, 'points:3000']).then(function (r) {
       if (r.error) { msg(errText(r)); return; }
-      ed = { sid: sid, take: take, data: r, zoom: 1, cursor: null, sel: 0,
-        tracks: (r.tracks || []).map(function (x) { return { start: x.start, end: x.end, title: x.title || '', keep: x.keep !== 0, from: x.from, mbid: x.mbid, artist: x.artist }; }) };
-      if (!ed.tracks.length) ed.tracks = [{ start: 0, end: r.frames, title: '', keep: true, from: 'edge' }];
+      var frames = +r.frames, dropped = 0, tracks = [];
+      // tracks that lie outside the recording (an old analysis) cannot be saved: they are left out, with a notice
+      (r.tracks || []).forEach(function (x) {
+        var a = +x.start, b = Math.min(+x.end, frames);
+        if (!(a >= 0 && a < frames && b > a)) { dropped++; return; }
+        tracks.push({ start: a, end: b, title: x.title || '', keep: x.keep === undefined ? true : !!+x.keep, from: x.from,
+          mbid: x.mbid, artist: x.artist, partial: !!x.partial });
+      });
+      if (!tracks.length) tracks = [{ start: 0, end: frames, title: '', keep: true, from: 'edge' }];
+      ed = { sid: sid, take: take, data: r, zoom: 1, cursor: null, sel: 0, bsel: null, drag: null, tracks: tracks, playing: null };
+      setDirty(dropped > 0);
       $('editor').hidden = false;
-      $('ed-h').textContent = t('UI_EDIT') + ' · ' + r.part + ' (' + take + ')';
-      var a = r.analysis || {};
-      $('ed-info').textContent = fmtTime(r.frames / r.rate) + ' · ' + (r.rate / 1000) + ' kHz' +
-        (a.floor_db !== undefined && a.floor_db !== null ? ' · floor ' + a.floor_db + ' dBFS, thr ' + a.thr_db + ' dBFS' : '') +
-        ((r.xruns || []).length ? ' · ' + t('UI_XRUNS') + ': ' + r.xruns.length : '');
+      edHeader();
       drawEd(); renderTracks();
+      edStatus(dropped ? t('UI_DROPPED_OUTSIDE', [dropped]) : '');
+      if (after) after();
       $('editor').scrollIntoView({ behavior: 'smooth' });
-    });
+    }, function () { msg(t('ERR_FAILED')); });
   }
 
-  function canvasW() { return Math.max(300, Math.floor($('editor').clientWidth - 34) * ed.zoom); }
-  function xOf(f) { return f / ed.data.frames * $('wave').width; }
-  function fOf(x) { return Math.max(0, Math.min(ed.data.frames, Math.round(x / $('wave').width * ed.data.frames))); }
+  function edHeader() {
+    var ses = state && state.session && state.session.id === ed.sid ? state.session : sessionsById[ed.sid];
+    $('ed-h').textContent = ses ? sessionTitle(ses) : t('UI_UNTITLED', [sessionDate(ed.sid)]);
+    $('ed-sub').textContent = [t('UI_PART') + ' ' + ed.data.part, ed.take, t('UI_RECORDED_AT', [sessionDate(ed.sid)])].join(' · ');
+    var r = ed.data, a = r.analysis || {};
+    $('ed-info').textContent = fmtTime(r.frames / r.rate) + ' · ' + (r.rate / 1000) + ' kHz' +
+      (a.floor_db !== undefined && a.floor_db !== null ? ' · ' + t('UI_FLOOR', [a.floor_db, a.thr_db]) : '') +
+      ((r.xruns || []).length ? ' · ' + t('UI_XRUNS') + ': ' + r.xruns.length : '');
+  }
 
-  // Boundaries: [frame, index]; index k = start of track k, k == n = end of the last one.
+  function canvasW() { return Math.max(300, Math.floor($('wave-wrap').clientWidth - 2) * ed.zoom); }
+  function cssW() { return parseFloat($('wave').style.width) || canvasW(); }
+  function boundFrame(k) { var tr = ed.tracks; return k < tr.length ? tr[k].start : tr[tr.length - 1].end; }
+  function clampF(f) { return Math.max(0, Math.min(ed.data.frames, Math.round(f))); }
+
+  // Boundaries: [frame, k]
   function bounds() {
     var b = ed.tracks.map(function (tr, i) { return [tr.start, i]; });
     b.push([ed.tracks[ed.tracks.length - 1].end, ed.tracks.length]);
     return b;
+  }
+
+  // keeps the frame in the visible part of the (zoomed) waveform
+  function reveal(f) {
+    var wrap = $('wave-wrap'), x = f / ed.data.frames * cssW();
+    if (x < wrap.scrollLeft + 24 || x > wrap.scrollLeft + wrap.clientWidth - 24) wrap.scrollLeft = Math.max(0, x - wrap.clientWidth / 2);
   }
 
   function drawEd() {
@@ -381,12 +549,10 @@
     var col = function (v) { return css.getPropertyValue(v).trim(); };
     c.clearRect(0, 0, w, h);
     var pts = ed.data.points || [], n = pts.length, mid = h / 2;
-    var scaleW = w / ed.data.frames;
-    var X = function (f) { return f * scaleW; };
-    // tracks that are not saved are dimmed
+    var X = function (f) { return f * w / ed.data.frames; };
     ed.tracks.forEach(function (tr, i) {
       if (i === ed.sel) { c.fillStyle = col('--accent'); c.globalAlpha = 0.10; c.fillRect(X(tr.start), 0, X(tr.end) - X(tr.start), h); }
-      if (!tr.keep) { c.fillStyle = col('--fg'); c.globalAlpha = 0.08; c.fillRect(X(tr.start), 0, X(tr.end) - X(tr.start), h); }
+      if (!tr.keep) { c.fillStyle = col('--text'); c.globalAlpha = 0.08; c.fillRect(X(tr.start), 0, X(tr.end) - X(tr.start), h); }
     });
     c.globalAlpha = 1;
     for (var i = 0; i < n; i++) {
@@ -400,115 +566,288 @@
       c.beginPath(); var mx = X(m.frame); c.moveTo(mx - 5, 0); c.lineTo(mx + 5, 0); c.lineTo(mx, 8); c.fill();
     });
     (ed.data.xruns || []).forEach(function (f) { c.fillStyle = col('--rec'); c.fillRect(X(f) - 1, h - 8, 2, 8); });
-    // boundaries
+    // boundaries: estimate = warn color, selected = accent and thicker
     bounds().forEach(function (b) {
       var est = b[1] < ed.tracks.length && ed.tracks[b[1]].from === 'estimate';
-      c.strokeStyle = est ? col('--warn') : col('--rec'); c.lineWidth = 2;
+      var selB = b[1] === ed.bsel;
+      c.strokeStyle = selB ? col('--accent') : est ? col('--warn') : col('--rec');
+      c.lineWidth = selB ? 4 : 2;
       c.beginPath(); c.moveTo(X(b[0]), 0); c.lineTo(X(b[0]), h); c.stroke();
       if (b[1] < ed.tracks.length) {
-        c.fillStyle = col('--fg'); c.font = '11px system-ui'; c.fillText(String(b[1] + 1), X(b[0]) + 3, 12);
+        c.fillStyle = col('--text'); c.font = '11px system-ui'; c.fillText(String(b[1] + 1), X(b[0]) + 4, 12);
       }
     });
     if (ed.cursor !== null) {
-      c.strokeStyle = col('--fg'); c.lineWidth = 1; c.setLineDash([3, 3]);
+      c.strokeStyle = col('--text'); c.lineWidth = 1; c.setLineDash([3, 3]);
       c.beginPath(); c.moveTo(X(ed.cursor), 0); c.lineTo(X(ed.cursor), h); c.stroke(); c.setLineDash([]);
     }
-    $('ed-cursor').textContent = ed.cursor !== null ? fmtPrec(ed.cursor / ed.data.rate) : '';
+    var at = ed.bsel !== null ? t('UI_BOUNDARY_AT', [fmtPrec(boundFrame(ed.bsel) / ed.data.rate)])
+      : ed.cursor !== null ? t('UI_CURSOR_AT', [fmtPrec(ed.cursor / ed.data.rate)]) : '';
+    $('ed-cursor').textContent = at;
   }
 
   function evX(e) { var r = $('wave').getBoundingClientRect(); return (e.clientX - r.left) / r.width * ed.data.frames; }
 
   function nearestBound(f) {
-    var px = ed.data.frames / parseFloat($('wave').style.width);
+    var px = ed.data.frames / cssW();
     var best = null;
     bounds().forEach(function (b) { var d = Math.abs(b[0] - f) / px; if (d <= HIT && (!best || d < best.d)) best = { d: d, k: b[1] }; });
     return best;
   }
 
+  // moves boundary k (cannot pass the neighbouring boundaries; a track is at least 0.1 s long)
   function setBound(k, f) {
     var tr = ed.tracks, n = tr.length, gap = Math.round(ed.data.rate * 0.1);
-    if (k === 0) { tr[0].start = Math.max(0, Math.min(f, tr[0].end - gap)); return; }
-    if (k === n) { tr[n - 1].end = Math.min(ed.data.frames, Math.max(f, tr[n - 1].start + gap)); return; }
-    f = Math.max(tr[k - 1].start + gap, Math.min(f, tr[k].end - gap));
-    tr[k - 1].end = f; tr[k].start = f; tr[k].from = 'user';
+    f = clampF(f);
+    if (k === 0) tr[0].start = Math.max(0, Math.min(f, tr[0].end - gap));
+    else if (k === n) tr[n - 1].end = Math.min(ed.data.frames, Math.max(f, tr[n - 1].start + gap));
+    else {
+      f = Math.max(tr[k - 1].start + gap, Math.min(f, tr[k].end - gap));
+      tr[k - 1].end = f; tr[k].start = f; tr[k].from = 'user';
+    }
+    setDirty(true);
+  }
+
+  function selectBound(k) {
+    ed.bsel = k;
+    ed.sel = Math.min(k, ed.tracks.length - 1);
+  }
+
+  // one step of a boundary (or the cursor when no boundary is selected)
+  function nudge(dir, fine) {
+    var step = Math.round(ed.data.rate * (fine ? 0.1 : 1)) * dir;
+    if (ed.bsel !== null) { setBound(ed.bsel, boundFrame(ed.bsel) + step); reveal(boundFrame(ed.bsel)); }
+    else { ed.cursor = clampF((ed.cursor === null ? 0 : ed.cursor) + step); reveal(ed.cursor); }
+    drawEd(); syncTable(true);
   }
 
   $('wave').addEventListener('pointerdown', function (e) {
     if (!ed) return;
+    $('wave').focus({ preventScroll: true });
     var f = evX(e), nb = nearestBound(f);
-    if (nb) { ed.drag = nb.k; $('wave').setPointerCapture(e.pointerId); }
+    if (nb) { selectBound(nb.k); ed.drag = nb.k; $('wave').setPointerCapture(e.pointerId); }
     else {
-      ed.cursor = Math.round(f);
+      ed.cursor = clampF(f); ed.bsel = null;
       ed.tracks.forEach(function (tr, i) { if (f >= tr.start && f < tr.end) ed.sel = i; });
-      drawEd(); renderTracks();
     }
+    drawEd(); syncTable(true);
   });
   $('wave').addEventListener('pointermove', function (e) {
     if (!ed) return;
-    if (ed.drag === undefined || ed.drag === null) {
-      $('wave').style.cursor = nearestBound(evX(e)) ? 'ew-resize' : 'crosshair';
-      return;
-    }
-    setBound(ed.drag, Math.round(evX(e)));
-    drawEd();
+    if (ed.drag === null) { $('wave').style.cursor = nearestBound(evX(e)) ? 'ew-resize' : 'crosshair'; return; }
+    setBound(ed.drag, evX(e));
+    drawEd(); syncTable(true);
   });
-  $('wave').addEventListener('pointerup', function () { if (ed && ed.drag !== null && ed.drag !== undefined) { ed.drag = null; renderTracks(); } });
+  $('wave').addEventListener('pointerup', function () { if (ed) ed.drag = null; });
+  $('wave').addEventListener('keydown', function (e) {
+    if (!ed) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); nudge(e.key === 'ArrowLeft' ? -1 : 1, e.shiftKey); }
+    else if (e.key === ' ') { e.preventDefault(); previewAt(ed.bsel !== null ? boundFrame(ed.bsel) : ed.cursor !== null ? ed.cursor : ed.tracks[ed.sel].start); }
+  });
+
+  // ---------- track table ----------
+  function timeInput(cls, title) {
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.className = 'tm ' + cls; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.title = title;
+    return inp;
+  }
+
+  function iconButton(svgPath, tip) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'icon sm'; b.title = tip; b.setAttribute('aria-label', tip);
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + svgPath + '"/></svg>';
+    return b;
+  }
+
+  // a typed time is applied to boundary k (start of track i: k = i; length of track i: k = i + 1)
+  function applyTyped(inp, k, base) {
+    var s = parseTime(inp.value);
+    if (s === null) { inp.classList.add('bad'); edStatus(t('UI_BAD_TIME'), 'err'); return; }
+    inp.classList.remove('bad');
+    setBound(k, base() + s * ed.data.rate);
+    reveal(boundFrame(k));
+    drawEd(); syncTable(true);
+    edStatus('');
+  }
+
+  function wireTime(inp, k, base) {
+    inp.onfocus = function () { selectBound(k); drawEd(); syncTable(false); };
+    inp.onchange = function () { applyTyped(inp, k, base); };
+    inp.onkeydown = function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyTyped(inp, k, base); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault(); selectBound(k); nudge(e.key === 'ArrowDown' ? -1 : 1, e.shiftKey);
+      }
+    };
+  }
 
   function renderTracks() {
     var tb = $('ed-tracks');
     tb.innerHTML = '';
-    var rate = ed.data.rate;
     ed.tracks.forEach(function (tr, i) {
       var row = document.createElement('tr');
-      if (!tr.keep) row.className = 'off';
-      if (i === ed.sel) row.className += ' sel';
       var td = function (cls) { var d = document.createElement('td'); if (cls) d.className = cls; row.appendChild(d); return d; };
       td('num').textContent = i + 1;
-      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = tr.keep;
-      cb.onchange = function () { tr.keep = cb.checked; renderTracks(); drawEd(); };
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = tr.keep; cb.title = t('UI_TIP_KEEP');
+      cb.onchange = function () { tr.keep = cb.checked; setDirty(true); drawEd(); syncTable(true); };
       td().appendChild(cb);
-      var st = td('num'); st.textContent = fmtPrec(tr.start / rate);
-      if (tr.from === 'estimate') { st.className += ' est'; st.title = t('UI_ESTIMATE'); }
-      td('num').textContent = fmtPrec((tr.end - tr.start) / rate);
-      var inp = document.createElement('input'); inp.type = 'text'; inp.value = tr.title || '';
-      inp.oninput = function () { tr.title = inp.value; };
-      inp.onfocus = function () { ed.sel = i; drawEd(); };
-      td().appendChild(inp);
-      var act = td('num');
-      var pl = document.createElement('button'); pl.className = 'ghost icon'; pl.textContent = '▶'; pl.title = t('UI_LISTEN');
-      pl.onclick = function () {
-        ed.sel = i; drawEd();
-        rpc($('player').value, ['audioin', 'preview', 'id:' + ed.sid, 'take:' + ed.take, 'frame:' + tr.start]).then(function (r) { msg(r.error ? errText(r) : ''); });
-      };
+      var st = timeInput('st', t('UI_TIP_START'));
+      wireTime(st, i, function () { return 0; });
+      td().appendChild(st);
+      var ln = timeInput('ln', t('UI_TIP_LENGTH'));
+      wireTime(ln, i + 1, function () { return ed.tracks[i].start; });
+      td().appendChild(ln);
+      var tcell = td();
+      var inp = document.createElement('input'); inp.type = 'text'; inp.className = 'title'; inp.value = tr.title || '';
+      inp.oninput = function () { tr.title = inp.value; setDirty(true); };
+      inp.onfocus = function () { ed.sel = i; drawEd(); syncTable(false); };
+      tcell.appendChild(inp);
+      if (tr.partial) { var bd = document.createElement('span'); bd.className = 'badge'; bd.textContent = t('UI_PARTIAL'); bd.title = t('UI_TIP_PARTIAL'); tcell.appendChild(bd); }
+      var act = td('acts');
+      var pl = iconButton('M8 5v14l11-7z', t('UI_TIP_PLAY'));
+      pl.onclick = function () { ed.sel = i; selectBound(i); drawEd(); syncTable(false); previewAt(tr.start); };
       act.appendChild(pl);
       if (i > 0) {
-        var mg = document.createElement('button'); mg.className = 'ghost icon'; mg.textContent = '⤒'; mg.title = t('UI_MERGE');
-        mg.onclick = function () { ed.tracks[i - 1].end = tr.end; ed.tracks.splice(i, 1); ed.sel = i - 1; renderTracks(); drawEd(); };
+        var mg = iconButton('M12 4l-6 6h4v6h4v-6h4zM5 18h14v2H5z', t('UI_TIP_MERGE'));
+        mg.onclick = function () {
+          ed.tracks[i - 1].end = ed.tracks[i].end; ed.tracks.splice(i, 1);
+          ed.sel = i - 1; ed.bsel = null; setDirty(true); renderTracks(); drawEd();
+        };
         act.appendChild(mg);
       }
       tb.appendChild(row);
     });
+    syncTable(true);
+  }
+
+  // table values and highlights from ed.tracks; a field the user is typing in is not overwritten (unless force)
+  function syncTable(force) {
+    var rows = $('ed-tracks').rows, rate = ed.data.rate, act = document.activeElement;
+    for (var i = 0; i < rows.length && i < ed.tracks.length; i++) {
+      var tr = ed.tracks[i], row = rows[i];
+      row.className = (tr.keep ? '' : 'off') + (i === ed.sel ? ' sel' : '');
+      var st = row.querySelector('input.st'), ln = row.querySelector('input.ln');
+      if (force || st !== act) st.value = fmtPrec(tr.start / rate);
+      if (force || ln !== act) ln.value = fmtPrec((tr.end - tr.start) / rate);
+      st.classList.toggle('est', tr.from === 'estimate');
+      st.classList.toggle('bsel', ed.bsel === i);
+      ln.classList.toggle('bsel', ed.bsel === i + 1);
+      if (force) { st.classList.remove('bad'); ln.classList.remove('bad'); }
+    }
+  }
+
+  // ---------- preview on the selected player ----------
+  function playerName() { var o = $('player').options[$('player').selectedIndex]; return o ? o.textContent : ''; }
+
+  function previewAt(frame) {
+    if (!ed || frame === null || frame === undefined) return;
+    var player = $('player').value;
+    if (!player) { edStatus(t('ERR_NO_PLAYER'), 'err'); return; }
+    rpc(player, ['audioin', 'preview', 'id:' + ed.sid, 'take:' + ed.take, 'frame:' + Math.round(frame), 'secs:' + PREVIEW_S]).then(function (r) {
+      if (r.error) { edStatus(errText(r), 'err'); return; }
+      ed.playing = player; $('ed-stop').disabled = false;
+      edStatus(t('UI_PREVIEWING', [playerName(), fmtPrec(frame / ed.data.rate), PREVIEW_S]));
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(function () { if (ed) { ed.playing = null; $('ed-stop').disabled = true; edStatus(''); } }, (PREVIEW_S + 3) * 1000);
+    }, function () { edStatus(t('ERR_FAILED'), 'err'); });
+  }
+
+  $('ed-stop').onclick = function () {
+    if (!ed || !ed.playing) return;
+    clearTimeout(previewTimer);
+    rpc(ed.playing, ['audioin', 'preview_stop']).then(function () {
+      ed.playing = null; $('ed-stop').disabled = true; edStatus(t('UI_PREVIEW_STOPPED'), 'ok');
+    });
+  };
+
+  // ---------- save / export ----------
+  function badTracks() {
+    var f = ed.data.frames, bad = [];
+    ed.tracks.forEach(function (tr, i) {
+      if (!(tr.start >= 0 && tr.end <= f && tr.end > tr.start) || (i > 0 && tr.start < ed.tracks[i - 1].end)) bad.push(i + 1);
+    });
+    return bad;
   }
 
   function saveTracks() {
+    var bad = badTracks();
+    if (bad.length) { edStatus(t('UI_BAD_TRACKS', [bad.join(', ')]), 'err'); return Promise.resolve(false); }
     var payload = ed.tracks.map(function (tr) { return { start: tr.start, end: tr.end, title: tr.title, keep: tr.keep ? 1 : 0, from: tr.from, mbid: tr.mbid, artist: tr.artist }; });
+    $('ed-save').disabled = $('ed-export').disabled = true;
+    var done = function () { $('ed-save').disabled = $('ed-export').disabled = false; };
     return rpc('', ['audioin', 'tracks', 'id:' + ed.sid, 'take:' + ed.take, 'tracks:' + JSON.stringify(payload)]).then(function (r) {
-      msg(r.error ? errText(r) : '');
-      return !r.error;
-    });
+      done();
+      if (r.error) { edStatus(errText(r), 'err'); return false; }
+      setDirty(false);
+      return true;
+    }, function () { done(); edStatus(t('ERR_FAILED'), 'err'); return false; });
   }
 
-  $('ed-close').onclick = function () { $('editor').hidden = true; ed = null; };
-  $('ed-zoom-in').onclick = function () { if (ed) { ed.zoom = Math.min(64, ed.zoom * 2); drawEd(); } };
-  $('ed-zoom-out').onclick = function () { if (ed) { ed.zoom = Math.max(1, ed.zoom / 2); drawEd(); } };
+  function keptCount() { return ed.tracks.filter(function (tr) { return tr.keep; }).length; }
+
+  $('ed-save').onclick = function () {
+    if (!ed) return;
+    edStatus(t('UI_SAVING'));
+    saveTracks().then(function (ok) { if (ok) edStatus(t('UI_SAVED_N', [ed.tracks.length, keptCount()]), 'ok'); });
+  };
+
+  $('ed-export').onclick = function () {
+    if (!ed) return;
+    if (!keptCount()) { edStatus(t('UI_NOTHING_TO_EXPORT'), 'err'); return; }
+    var sid = ed.sid;
+    edStatus(t('UI_SAVING'));
+    saveTracks().then(function (ok) {
+      if (!ok) return;
+      rpc('', ['audioin', 'export', 'id:' + sid]).then(function (r) {
+        if (r.error) { edStatus(errText(r), 'err'); return; }
+        exportWatch = true;
+        edStatus(t('UI_EXPORT_STARTED'));
+        refresh();
+      }, function () { edStatus(t('ERR_FAILED'), 'err'); });
+    });
+  };
+
+  function renderExport(x) {
+    if (!ed || !exportWatch || !x) return;
+    if (x.running) { edStatus(t('UI_EXPORTING') + ' ' + x.done + '/' + x.total + (x.title ? ' · ' + x.title : '')); return; }
+    exportWatch = false;
+    if (x.ok) {
+      edStatus(t('UI_EXPORT_DONE', [x.total || keptCount(), x.dir]), 'ok');
+      var sid = ed.sid, ses = sessionsById[sid] || (state && state.session) || {};
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'small primary'; b.textContent = t('UI_MOVE'); b.title = t('UI_TIP_MOVE');
+      b.style.marginLeft = '8px';
+      b.onclick = function () { pickLibrary(sid, ses.meta, x.dir); };
+      $('ed-status').appendChild(b);
+    }
+    else if (x.error) edStatus(errText({ error: x.error }), 'err');
+  }
+
+  // ---------- editor buttons ----------
+  $('ed-close').onclick = function () {
+    if (ed && ed.dirty && !window.confirm(t('UI_CONFIRM_DISCARD'))) return;
+    $('editor').hidden = true; ed = null;
+  };
+  function zoom(z) {
+    if (!ed) return;
+    var focus = ed.bsel !== null ? boundFrame(ed.bsel) : ed.cursor;
+    ed.zoom = Math.max(1, Math.min(64, z));
+    drawEd();
+    if (focus !== null) reveal(focus);
+  }
+  $('ed-zoom-in').onclick = function () { if (ed) zoom(ed.zoom * 2); };
+  $('ed-zoom-out').onclick = function () { if (ed) zoom(ed.zoom / 2); };
   $('ed-add').onclick = function () {
-    if (!ed || ed.cursor === null) return;
+    if (!ed) return;
+    if (ed.cursor === null) { edStatus(t('UI_NEED_CURSOR'), 'err'); return; }
     var f = ed.cursor, gap = Math.round(ed.data.rate * 0.1);
     for (var i = 0; i < ed.tracks.length; i++) {
       var tr = ed.tracks[i];
       if (f > tr.start + gap && f < tr.end - gap) {
         ed.tracks.splice(i + 1, 0, { start: f, end: tr.end, title: '', keep: true, from: 'user' });
-        tr.end = f; ed.sel = i + 1;
+        tr.end = f; ed.sel = i + 1; ed.bsel = i + 1; ed.cursor = null;
+        setDirty(true);
         break;
       }
     }
@@ -516,30 +855,16 @@
   };
   $('ed-analyze').onclick = function () {
     if (!ed) return;
+    if (ed.dirty && !window.confirm(t('UI_CONFIRM_DISCARD'))) return;
     var sid = ed.sid, take = ed.take;
+    edStatus(t('UI_ANALYZING'));
     rpc('', ['audioin', 'analyze', 'id:' + sid, 'take:' + take]).then(function (r) {
-      if (r.error) { msg(errText(r)); return; }
-      openEditor(sid, take);
-    });
-  };
-  $('ed-save').onclick = function () { if (ed) saveTracks().then(function (ok) { if (ok) msg(''); $('ed-export-info').textContent = ok ? t('UI_SAVED') : ''; }); };
-  $('ed-export').onclick = function () {
-    if (!ed) return;
-    var sid = ed.sid;
-    saveTracks().then(function (ok) {
-      if (!ok) return;
-      rpc('', ['audioin', 'export', 'id:' + sid]).then(function (r) { msg(r.error ? errText(r) : ''); refresh(); });
-    });
+      if (r.error) { edStatus(errText(r), 'err'); return; }
+      openEditor(sid, take, function () { edStatus(t('UI_ANALYZED', [(r.tracks || []).length]), 'ok'); });
+    }, function () { edStatus(t('ERR_FAILED'), 'err'); });
   };
   window.addEventListener('resize', function () { if (ed) drawEd(); });
-
-  function renderExport(x) {
-    var el = $('ed-export-info');
-    if (!x) return;
-    if (x.running) el.textContent = t('UI_EXPORTING') + ' ' + x.done + '/' + x.total + (x.title ? ' · ' + x.title : '');
-    else if (x.ok) el.textContent = t('UI_EXPORTED') + ' ' + x.dir;
-    else if (x.error) el.textContent = t('ERR_FAILED') + ' (' + x.error + ')';
-  }
+  window.addEventListener('beforeunload', function (e) { if (ed && ed.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   loadPlayers();
   loadSessions();

@@ -68,8 +68,10 @@ sub analyze {
 		my $m = $mbt->[$i] || {};
 		my $title = $o->{title};
 		$title = $m->{title} if defined $m->{title} && ($o{mb_force} || !(defined $title && length $title));
+		# a cut last track (partial recording) is not exported unless the user checks it
 		push @new, { start => $x->{start}, end => $x->{end}, from => $x->{from}, title => $title,
-			keep => exists $o->{keep} ? ($o->{keep} ? 1 : 0) : 1,
+			keep => $x->{partial} ? 0 : exists $o->{keep} ? ($o->{keep} ? 1 : 0) : 1,
+			($x->{partial} ? (partial => 1) : ()),
 			(defined $m->{recording_id} ? (mbid => $m->{recording_id}) : ()),
 			($s->{meta}{compilation} && defined $m->{artist} ? (artist => $m->{artist}) : ()) };
 	}

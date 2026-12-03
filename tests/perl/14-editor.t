@@ -61,7 +61,9 @@ is($s2->{meta}{album}, 'The Dark Side of the Moon', 'album');
 is($s2->{meta}{year}, 1973, 'original year');
 is($s2->{meta}{mb_MUSICBRAINZ_ALBUMID}, $rel->{id}, 'MB album id');
 my $tk = $s2->{parts}[0]{takes}[0];
-is(scalar @{ $tk->{tracks} }, 5, 'the take split into 5 tracks by durations');
+# the synthetic take (about as long as "Speak to Me") is far shorter than side A: a partial recording
+is(scalar @{ $tk->{tracks} }, 1, 'a short take holds only the tracks that start inside it');
+ok($tk->{tracks}[0]{end} <= $rec->{frames}, 'no track past the end of the take');
 is($tk->{tracks}[0]{title}, $rel->{media}[0]{tracks}[0]{title}, 'title from the release');
 like($tk->{tracks}[0]{mbid} // '', qr/^[0-9a-f-]{36}\z/, 'recording id');
 ok($s2->{parts}[1]{mb_tracks}, 'side B waits for a take with the tracks ready');

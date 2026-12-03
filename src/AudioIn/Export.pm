@@ -11,6 +11,7 @@ use strict;
 use warnings;
 use utf8;
 
+use Encode ();
 use File::Path ();
 use POSIX ();
 
@@ -147,7 +148,11 @@ sub _next {
 	my $t = $c->{plan}{tracks}[ $c->{done} ];
 	return $self->_finish unless $t;
 	$c->{title} = $t->{title};
-	my $out = "$c->{tmp}/" . Plugins::AudioIn::Naming::fs_bytes($t->{file});
+	# the whole path is encoded once: bytes appended to a character string (a root from the prefs is one) would be
+	# upgraded as latin-1 and encoded a second time when the command runs (a double-encoded file name)
+	my $tmp = $c->{tmp};
+	$tmp = Encode::decode('UTF-8', $tmp) unless utf8::is_utf8($tmp);
+	my $out = Plugins::AudioIn::Naming::fs_bytes("$tmp/$t->{file}");
 	my @out;
 	$c->{job} = eval {
 		$self->{spawn}->(

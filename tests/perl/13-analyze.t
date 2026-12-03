@@ -57,6 +57,23 @@ $r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, duration
 is(scalar @{ $r->{tracks} }, 6, 'durations: 6 tracks');
 ok((grep { $_->{from} eq 'estimate' } @{ $r->{tracks} }), 'a boundary without a pause is an estimate');
 
+# 5b. durations a few seconds off (vinyl vs. CD timings): the real pause still wins over the estimate
+my @span = map { ($want[ $_ + 1 ][0] - $want[$_][0]) / $rate } 0 .. $#want - 1;
+@d = ($span[0] + 5, $span[1] - 5, @span[ 2 .. $#span ], ($want[-1][1] - $want[-1][0]) / $rate + 2);
+$r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, durations => \@d);
+is(scalar @{ $r->{tracks} }, scalar @want, 'durations off by 5 s: all tracks');
+ok(!(grep { $_->{from} eq 'estimate' } @{ $r->{tracks} }), 'durations off by 5 s: every boundary on a pause');
+near($r->{tracks}[2]{start}, $want[2][0] - 0.5 * $rate, $tol, 'durations off by 5 s: boundary 2/3 on its pause');
+
+# 5c. partial recording: the release has more (and longer) tracks than the take holds
+@d = ($span[0], $span[1], 500, 300, 400);
+$r = Plugins::AudioIn::Analyze::analyze(peaks => $peaks, rate => $rate, durations => \@d);
+is(scalar @{ $r->{tracks} }, 3, 'partial: only the tracks that start inside the recording');
+ok(!(grep { $_->{end} <= $_->{start} } @{ $r->{tracks} }), 'partial: no empty or negative track');
+near($r->{tracks}[1]{start}, $want[1][0] - 0.5 * $rate, $tol, 'partial: boundary 1/2 on its pause');
+ok($r->{tracks}[2]{partial}, 'partial: the cut last track is marked');
+ok(!$r->{tracks}[1]{partial}, 'partial: a whole track is not marked');
+
 # 6. empty and silence
 $r = Plugins::AudioIn::Analyze::analyze(peaks => [], rate => $rate, frames => 1000);
 is_deeply($r->{tracks}, [ { start => 0, end => 1000, from => 'edge' } ], 'empty: the whole take');

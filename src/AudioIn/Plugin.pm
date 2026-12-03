@@ -178,7 +178,12 @@ sub initPlugin {
 		player_pos => \&_player_pos,
 		on_take    => sub { my ($sid, $name, $ok) = @_; $EDITOR->analyze($sid, $name) if $ok && $EDITOR },
 		log        => sub { my ($lvl, $m) = @_; $lvl eq 'warn' ? $log->warn($m) : $log->info($m) },
+		remember   => sub { $prefs->set('currentSession', join(':', grep { defined } @_)) },
 	);
+	# the album that was current before the restart (if it still exists)
+	if (my ($sid, $part) = ($prefs->get('currentSession') // '') =~ /^([\w-]+)(?::(.+))?\z/) {
+		$STATE->session_select($sid, $part) if $SESSIONS->get($sid);
+	}
 
 	Slim::Player::ProtocolHandlers->registerHandler(audioin => 'Plugins::AudioIn::ProtocolHandler');
 	Plugins::AudioIn::ProtocolHandler->set_info(\&_input_info);
@@ -251,6 +256,7 @@ sub initPlugin {
 		analyze        => [ 0, 0, 1, \&_cli_analyze ],
 		tracks         => [ 0, 0, 1, \&_cli_tracks ],
 		preview        => [ 0, 0, 1, \&_cli_preview ],
+		preview_stop   => [ 0, 0, 1, \&_cli_preview_stop ],
 		export         => [ 0, 0, 1, \&_cli_export ],
 		export_cancel  => [ 0, 0, 1, sub { _simple($_[0], $EXPORT->cancel) } ],
 		mb_search      => [ 0, 1, 1, \&_cli_mb_search ],
@@ -258,6 +264,7 @@ sub initPlugin {
 		browse         => [ 0, 1, 1, \&_cli_browse ],
 		mkdir          => [ 0, 0, 1, \&_cli_mkdir ],
 		move           => [ 0, 0, 1, \&_cli_move ],
+		export_delete  => [ 0, 0, 1, \&_cli_export_delete ],
 	);
 	Slim::Control::Request::addDispatch([ 'audioin', $_ ], $cmd{$_}) for keys %cmd;
 
@@ -467,6 +474,8 @@ sub _cli_tracks {
 }
 
 # Plays the take on the player from the given frame (minus 3 s), so the boundary can be checked by ear.
+my (%PREVIEW, %PREVIEW_URL);    # player id -> newest preview token / its url
+
 sub _cli_preview {
 	my ($request) = @_;
 	my $client = _client_of($request) or return _done($request, 0, { error => 'no_player' });
@@ -476,11 +485,37 @@ sub _cli_preview {
 	return _done($request, 0, { error => 'no_file' }) unless -f $path;
 	my $secs = (_param($request, 'frame') // 0) / ($t->{rate} || 48000) - 3;
 	$secs = 0 if $secs < 0;
+	my $len = _param($request, 'secs') // 0;
+	$len = 0 unless $len =~ /^\d+(?:\.\d+)?\z/ && $len <= 600;
 	my $url = Slim::Utils::Misc::fileURLFromPath($path);
 	$client->execute([ 'power', 1 ]) unless $client->power;
 	$client->execute([ 'playlist', 'play', $url ]);
 	_timer(1.5, sub { $client->execute([ 'time', sprintf('%.2f', $secs) ]) }) if $secs > 0;
+	# secs: the preview stops by itself after that long, unless the player already plays something else
+	my $id = $client->id;
+	my $token = ++$PREVIEW{$id};
+	$PREVIEW_URL{$id} = $url;
+	_timer(1.5 + $len, sub { _preview_stop($id, $token) }) if $len > 0;
 	_done($request, 1, undef, seconds => sprintf('%.1f', $secs));
+}
+
+# Stops the player if it still plays the preview (token: only the newest preview of that player).
+sub _preview_stop {
+	my ($id, $token) = @_;
+	return if defined $token && ($PREVIEW{$id} // 0) != $token;
+	my $client = Slim::Player::Client::getClient($id) or return;
+	my $url = $PREVIEW_URL{$id} // return;
+	my $cur = eval { Slim::Player::Playlist::url($client) } // '';
+	$client->execute([ 'stop' ]) if $cur eq $url;
+	delete $PREVIEW_URL{$id};
+	return;
+}
+
+sub _cli_preview_stop {
+	my ($request) = @_;
+	my $client = _client_of($request) or return _done($request, 0, { error => 'no_player' });
+	_preview_stop($client->id);
+	_done($request, 1);
 }
 
 sub _cli_export {
@@ -527,13 +562,32 @@ sub _cli_mkdir {
 }
 
 # The last export of the session (still in the recordings folder) goes into the chosen library folder, then only it is scanned.
+# Deletes an exported album that is still in the recordings folder (not moved to the library), to free space.
+# The recording itself (the session and its takes) stays, so the album can be exported again.
+sub _cli_export_delete {
+	my ($request) = @_;
+	my $sid = _param($request, 'id');
+	my $dir = _param($request, 'dir');
+	my $s = $SESSIONS->get($sid) or return _done($request, 0, { error => 'no_session' });
+	my ($ex) = grep { defined $dir && $_->{dir} eq $dir && !$_->{moved} } @{ $s->{exports} || [] };
+	return _done($request, 0, { error => 'no_export' }) unless $ex;
+	return _done($request, 0, { error => 'busy_export' }) if $MOVING{$sid} || ($EXPORT->snapshot || {})->{running};
+	my ($ok, $err) = Plugins::AudioIn::Library::delete_rip($dir, _rips_dir());
+	return _done($request, 0, { error => $err }) unless $ok || $err eq 'not_found';    # already gone: forget it
+	$s->{exports} = [ grep { $_ != $ex } @{ $s->{exports} } ];
+	$SESSIONS->save($s) or return _done($request, 0, { error => 'write' });
+	$log->info("deleted the exported album $dir");
+	$STATE->_changed if $STATE;
+	_done($request, 1);
+}
+
 sub _cli_move {
 	my ($request) = @_;
 	my $sid = _param($request, 'id');
 	my $s = $SESSIONS->get($sid) or return _done($request, 0, { error => 'no_session' });
 	my ($ex) = grep { !$_->{moved} && -d Plugins::AudioIn::Naming::fs_bytes($_->{dir}) } reverse @{ $s->{exports} || [] };
 	return _done($request, 0, { error => 'no_export' }) unless $ex;
-	return _done($request, 0, { error => 'busy' }) if $MOVING{$sid};
+	return _done($request, 0, { error => 'busy_export' }) if $MOVING{$sid};
 	my ($dest, $err) = Plugins::AudioIn::Library::plan_move_to($ex->{dir}, _param($request, 'dir'), _param($request, 'name'),
 		_rips_dir(), media_dirs());
 	return _done($request, 0, { error => $err }) if $err;

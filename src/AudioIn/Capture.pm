@@ -843,7 +843,7 @@ sub run {
 	_nonblock($in);
 	my $inbuf = '';
 	my $in_eof = 0;
-	$self->_listen if $self->{run_dir};
+	$self->_listen if $self->{run_dir} && !$self->{listen};
 	$SIG{PIPE} = 'IGNORE';
 	$SIG{TERM} = sub { $self->{quit} = 1 };
 
@@ -960,6 +960,8 @@ sub main {
 	$o{run_dir} //= Plugins::AudioIn::Paths::pick_run_dir();
 	$| = 1;
 	my $self = __PACKAGE__->new(%o);
+	# the socket for readers exists before "ready": whoever reacts to ready can connect right away
+	$self->_listen;
 	$self->emit(ev => 'ready', run_dir => $o{run_dir}, pid => $$);
 	$self->run;
 	return;

@@ -17,68 +17,68 @@
 
   <section class="card" aria-labelledby="in-h">
     <div class="row between">
-      <h2 id="in-h" data-t="UI_INPUT"></h2>
+      <h2 id="in-h" data-tip="UI_TIP_INPUT_CARD" data-t="UI_INPUT"></h2>
       <span id="in-state" class="muted"></span>
     </div>
-    <div class="meter" aria-label="level">
+    <div class="meter" data-tip="UI_TIP_METER" aria-label="level">
       <div class="mrow"><span class="ch">L</span><div class="bar"><div id="m-l" class="fill"></div><div id="m-lp" class="peak"></div></div><span id="m-lv" class="val"></span></div>
       <div class="mrow"><span class="ch">R</span><div class="bar"><div id="m-r" class="fill"></div><div id="m-rp" class="peak"></div></div><span id="m-rv" class="val"></span></div>
       <div class="scale"><span style="left:0">-60</span><span style="left:50%">-30</span><span style="left:80%">-12</span><span style="left:90%">-6</span><span style="right:0">0 dBFS</span></div>
     </div>
     <p id="in-info" class="muted"></p>
     <div class="row">
-      <button id="b-open" data-t="UI_OPEN"></button>
-      <button id="b-close" data-t="UI_CLOSE" class="ghost"></button>
+      <button id="b-open" data-tip="UI_TIP_OPEN" data-t="UI_OPEN"></button>
+      <button id="b-close" data-tip="UI_TIP_CLOSE" data-t="UI_CLOSE" class="ghost"></button>
     </div>
   </section>
 
   <section class="card" aria-labelledby="ls-h">
-    <h2 id="ls-h" data-t="UI_LISTEN"></h2>
+    <h2 id="ls-h" data-tip="UI_TIP_LISTEN_CARD" data-t="UI_LISTEN"></h2>
     <div class="row">
-      <label><span data-t="UI_PLAYER"></span> <select id="player"></select></label>
-      <button id="b-listen" data-t="UI_LISTEN"></button>
-      <button id="b-live" data-t="UI_LIVE" class="ghost"></button>
+      <label><span data-t="UI_PLAYER"></span> <select id="player" data-tip="UI_TIP_PLAYER"></select></label>
+      <button id="b-listen" data-tip="UI_TIP_LISTEN" class="primary" data-t="UI_LISTEN"></button>
+      <button id="b-live" data-tip="UI_TIP_LIVE" data-t="UI_LIVE" class="ghost"></button>
     </div>
     <p id="ls-info" class="muted"></p>
   </section>
 
   <section class="card" aria-labelledby="rc-h">
     <div class="row between">
-      <h2 id="rc-h" data-t="UI_RECORDING"></h2>
-      <span id="rc-time" class="time"></span>
+      <h2 id="rc-h" data-tip="UI_TIP_RECORDING_CARD" data-t="UI_RECORDING"></h2>
+      <span id="rc-time" data-tip="UI_TIP_REC_TIME" class="time"></span>
     </div>
     <p id="rc-session" class="muted"></p>
     <div class="row">
-      <label><span data-t="UI_PART"></span> <select id="part"></select></label>
+      <label><span data-t="UI_PART"></span> <select id="part" data-tip="UI_TIP_PART"></select></label>
     </div>
     <div class="row big">
-      <button id="b-rec" class="rec" data-t="UI_RECORD"></button>
-      <button id="b-pause" data-t="UI_PAUSE"></button>
-      <button id="b-marker" data-t="UI_MARKER"></button>
-      <button id="b-stop" data-t="UI_STOP"></button>
-      <button id="b-next" data-t="UI_NEXT_PART" class="ghost"></button>
+      <button id="b-rec" data-tip="UI_TIP_RECORD" class="rec" data-t="UI_RECORD"></button>
+      <button id="b-pause" data-tip="UI_TIP_PAUSE" data-t="UI_PAUSE"></button>
+      <button id="b-marker" data-tip="UI_TIP_MARKER" data-t="UI_MARKER"></button>
+      <button id="b-stop" data-tip="UI_TIP_STOP_REC" data-t="UI_STOP"></button>
+      <button id="b-next" data-tip="UI_TIP_NEXT_PART" data-t="UI_NEXT_PART" class="ghost"></button>
     </div>
     <p id="rc-info" class="muted"></p>
   </section>
 
   <section class="card" aria-labelledby="ss-h">
-    <h2 id="ss-h" data-t="UI_SESSION"></h2>
+    <h2 id="ss-h" data-tip="UI_TIP_ALBUM_CARD" data-t="UI_SESSION"></h2>
     <form id="sess-form" class="grid">
       <label><span data-t="UI_TYPE"></span>
-        <select id="s-type">
+        <select id="s-type" data-tip="UI_TIP_SOURCE">
           <option value="vinyl" data-t="UI_TYPE_VINYL"></option>
           <option value="cassette" data-t="UI_TYPE_CASSETTE"></option>
           <option value="radio" data-t="UI_TYPE_RADIO"></option>
           <option value="live" data-t="UI_TYPE_LIVE"></option>
           <option value="other" data-t="UI_TYPE_OTHER"></option>
         </select></label>
-      <label><span data-t="UI_ARTIST"></span> <input id="s-artist" autocomplete="off"></label>
-      <label><span data-t="UI_ALBUM"></span> <input id="s-album" autocomplete="off"></label>
-      <label><span data-t="UI_YEAR"></span> <input id="s-year" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+      <label><span data-t="UI_ARTIST"></span> <input id="s-artist" data-tip="UI_TIP_ARTIST" autocomplete="off"></label>
+      <label><span data-t="UI_ALBUM"></span> <input id="s-album" data-tip="UI_TIP_ALBUM" autocomplete="off"></label>
+      <label><span data-t="UI_YEAR"></span> <input id="s-year" data-tip="UI_TIP_YEAR" inputmode="numeric" maxlength="4" autocomplete="off"></label>
       <div class="row">
-        <button type="submit" id="b-save" data-t="UI_SAVE"></button>
-        <button type="button" id="b-new" data-t="UI_NEW_SESSION" class="ghost"></button>
-        <button type="button" id="b-mb" data-t="UI_MB_SEARCH" class="ghost"></button>
+        <button type="submit" id="b-save" data-tip="UI_TIP_SAVE_ALBUM" data-t="UI_SAVE"></button>
+        <button type="button" id="b-new" data-tip="UI_TIP_NEW_ALBUM" data-t="UI_NEW_SESSION" class="ghost"></button>
+        <button type="button" id="b-mb" data-tip="UI_TIP_MB_SEARCH" data-t="UI_MB_SEARCH" class="ghost"></button>
       </div>
     </form>
     <div id="mb" hidden>
@@ -91,35 +91,39 @@
   </section>
 
   <section class="card" id="editor" aria-labelledby="ed-h" hidden>
-    <div class="row between">
-      <h2 id="ed-h"></h2>
-      <button id="ed-close" class="ghost" data-t="UI_CLOSE_EDITOR"></button>
+    <div class="card-head">
+      <div>
+        <h2 id="ed-h"></h2>
+        <p id="ed-sub" class="muted"></p>
+      </div>
+      <button type="button" id="ed-close" data-tip="UI_TIP_CLOSE_EDITOR" class="small" data-t="UI_CLOSE_EDITOR"></button>
     </div>
-    <p id="ed-info" class="muted"></p>
-    <div class="wave-wrap">
-      <canvas id="wave" height="140"></canvas>
+    <p id="ed-info" class="muted small"></p>
+    <div class="wave-wrap" id="wave-wrap">
+      <canvas id="wave" data-tip="UI_TIP_WAVE" height="140" tabindex="0"></canvas>
     </div>
-    <div class="row">
-      <button id="ed-zoom-in" class="ghost icon" aria-label="zoom in">+</button>
-      <button id="ed-zoom-out" class="ghost icon" aria-label="zoom out">&minus;</button>
-      <span id="ed-cursor" class="muted"></span>
-      <button id="ed-add" class="ghost" data-t="UI_ADD_SPLIT"></button>
-      <button id="ed-analyze" class="ghost" data-t="UI_ANALYZE"></button>
+    <div class="ed-bar">
+      <button type="button" id="ed-zoom-in" class="icon" data-tip="UI_TIP_ZOOM_IN"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM9 7h2v2h2v2h-2v2H9v-2H7V9h2z"/></svg></button>
+      <button type="button" id="ed-zoom-out" class="icon" data-tip="UI_TIP_ZOOM_OUT"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM7 9h6v2H7z"/></svg></button>
+      <button type="button" id="ed-stop" class="icon" data-tip="UI_TIP_STOP" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
+      <span id="ed-cursor" class="muted tabnum grow"></span>
+      <button type="button" id="ed-add" data-t="UI_ADD_SPLIT" data-tip="UI_TIP_SPLIT"></button>
+      <button type="button" id="ed-analyze" data-t="UI_ANALYZE" data-tip="UI_TIP_ANALYZE"></button>
     </div>
     <p class="muted small" data-t="UI_EDITOR_HELP"></p>
     <table class="tracks">
       <thead><tr><th>#</th><th data-t="UI_KEEP"></th><th data-t="UI_START"></th><th data-t="UI_LENGTH"></th><th data-t="UI_TITLE"></th><th></th></tr></thead>
       <tbody id="ed-tracks"></tbody>
     </table>
-    <div class="row">
-      <button id="ed-save" data-t="UI_SAVE"></button>
-      <button id="ed-export" data-t="UI_EXPORT"></button>
-      <span id="ed-export-info" class="muted"></span>
+    <div id="ed-status" class="msg" role="status" aria-live="polite" hidden></div>
+    <div class="buttons">
+      <button type="button" id="ed-save" data-t="UI_ED_SAVE" data-tip="UI_TIP_SAVE"></button>
+      <button type="button" id="ed-export" class="primary" data-t="UI_EXPORT" data-tip="UI_TIP_EXPORT"></button>
     </div>
   </section>
 
   <section class="card" aria-labelledby="ls2-h">
-    <h2 id="ls2-h" data-t="UI_SESSIONS"></h2>
+    <h2 id="ls2-h" data-tip="UI_TIP_SESSIONS_CARD" data-t="UI_SESSIONS"></h2>
     <ul id="sessions" class="list"></ul>
   </section>
 </main>

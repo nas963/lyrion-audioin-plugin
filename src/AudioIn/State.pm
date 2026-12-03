@@ -149,6 +149,7 @@ sub session_new {
 	return (0, { error => $err || 'session' }) unless $s;
 	$self->{session} = $s->{id};
 	$self->{part} = $s->{parts}[0]{name};
+	$self->_remember;
 	$self->_changed;
 	return (1, undef, $s);
 }
@@ -162,8 +163,16 @@ sub session_select {
 	return (0, { error => 'bad_part' }) unless $p;
 	$self->{sessions}->save($s);
 	$self->{part} = $p->{name};
+	$self->_remember;
 	$self->_changed;
 	return (1, undef);
+}
+
+# The current session and part survive a Lyrion restart (option remember => sub($id, $part)).
+sub _remember {
+	my ($self) = @_;
+	$self->{remember}->($self->{session}, $self->{part}) if $self->{remember};
+	return;
 }
 
 sub session_edit {
@@ -199,6 +208,7 @@ sub rec_start {
 	$self->{rec} = { state => 'starting', id => $id, session => $s->{id}, part => $p->{name}, name => $name,
 		path => $path, frames => 0, markers => 0, xruns => 0, clip_windows => 0 };
 	$self->{part} = $p->{name};
+	$self->_remember;
 	$self->touch;
 	$self->_changed;
 	return (1, undef);
@@ -225,6 +235,7 @@ sub next_part {
 	my $p = $self->{sessions}->next_part($s, $cur // $s->{parts}[0]{name}) or return (0, { error => 'bad_part' });
 	$self->{sessions}->save($s);
 	$self->{part} = $p->{name};
+	$self->_remember;
 	$self->_changed;
 	return (1, undef, $p->{name});
 }
@@ -387,7 +398,7 @@ sub _session_summary {
 		exports => [ map { { dir => $_->{dir}, moved => $_->{moved} ? 1 : 0, tracks => $_->{tracks}, error => $_->{move_error} } } @{ $s->{exports} || [] } ],
 		parts => [ map {
 			my $p = $_;
-			{ name => $p->{name}, takes => [ map { {
+			{ name => $p->{name}, mb_tracks => scalar @{ $p->{mb_tracks} || [] }, takes => [ map { {
 				name => $_->{name}, ok => $_->{ok}, seconds => $_->{rate} ? sprintf('%.1f', ($_->{frames} || 0) / $_->{rate}) + 0 : 0,
 				markers => scalar @{ $_->{markers} || [] }, xruns => scalar @{ $_->{xruns} || [] },
 				clip_windows => $_->{clip_windows} } } @{ $p->{takes} || [] } ] }

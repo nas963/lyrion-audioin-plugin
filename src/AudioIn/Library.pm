@@ -219,6 +219,24 @@ sub _prune_empty {
 	return;
 }
 
+# delete_rip($album_dir, $rips_root) -> (1, undef) | (0, 'outside_rips'|'not_found'|'delete_failed')
+# Deletes an exported album folder to free space. Only a folder inside the rips root, never the root itself and never a
+# hidden folder (.sessions with the recordings, .export-tmp); then an empty artist folder above it goes too.
+sub delete_rip {
+	my ($dir, $rips) = @_;
+	return (0, 'outside_rips') unless defined $dir && defined $rips && length $dir && length $rips;
+	($dir, $rips) = map { _clean($_) } ($dir, $rips);
+	return (0, 'outside_rips') if $dir =~ m{(?:^|/)\.\.?(?:/|\z)};
+	return (0, 'outside_rips') unless index($dir, "$rips/") == 0 && length($dir) > length($rips) + 1;
+	return (0, 'outside_rips') if substr($dir, length($rips) + 1) =~ m{(?:^|/)\.};
+	return (0, 'not_found') unless -d _fs($dir) && !-l _fs($dir);
+	require File::Path;
+	File::Path::remove_tree(_fs($dir), { error => \my $e });
+	return (0, 'delete_failed') if -e _fs($dir);
+	_prune_empty($dir, $rips);
+	return (1, undef);
+}
+
 # move_async($src, $dest, spawn => sub(\@argv, $on_exit->($status)), on_done => sub($ok, $err, $warn),
 #            rename => sub, rips_root => $dir)
 # Same FS: rename right away (one directory operation). On EXDEV copying runs in an external
