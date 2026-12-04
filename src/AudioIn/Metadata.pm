@@ -35,15 +35,45 @@ sub _lucene { my ($s) = @_; $s =~ s/([+\-&|!(){}\[\]^"~*?:\\\/])/\\$1/g; return 
 sub search_url {
 	my ($artist, $album, %o) = @_;
 	my @q;
-	# fuzzy (the second try when the exact search finds nothing): every word may be slightly misspelled
-	# ("Brian Ferry" -> Bryan Ferry, "Bete Noire" -> Bete Noire)
-	my $f = sub { my ($field, $v) = @_; my @w = grep { length } split /\s+/, _lucene($v); return "$field:(" . join(' ', map { length > 2 ? "$_~" : $_ } @w) . ')' };
+	# fuzzy (the second try when the exact search finds nothing): every word must still be there, but may be
+	# slightly misspelled ("Brian Ferry" -> Bryan Ferry, "Bete Noire" -> Bete Noire). One letter off for short
+	# words, two for long ones; without the + any single word was enough ("Bryan Ferry" found "Ryan Scott").
+	my $f = sub {
+		my ($field, $v) = @_;
+		my @w = grep { length } split /\s+/, _lucene($v);
+		return "$field:(" . join(' ', map { '+' . (length > 6 ? "$_~2" : length > 2 ? "$_~1" : $_) } @w) . ')';
+	};
+	# artists => [names]: any of them (the groups the typed artist played in)
+	push @q, 'artist:(' . join(' OR ', map { '"' . _lucene($_) . '"' } @{ $o{artists} }) . ')' if $o{artists} && @{ $o{artists} };
 	if (defined $artist && length $artist) { push @q, $o{fuzzy} ? $f->('artist', $artist) : 'artist:"' . _lucene($artist) . '"' }
 	if (defined $album && length $album)   { push @q, $o{fuzzy} ? $f->('release', $album) : 'release:"' . _lucene($album) . '"' }
 	push @q, 'catno:"' . _lucene($o{catno}) . '"' if defined $o{catno} && length $o{catno};
 	push @q, 'barcode:' . _lucene($o{barcode}) if defined $o{barcode} && length $o{barcode};
 	return undef unless @q;
 	return MB_BASE . '/release?query=' . _esc(join(' AND ', @q)) . '&fmt=json&limit=' . ($o{limit} || 25);
+}
+
+# The typed artist and the groups they were a member of (a band leader is often typed for the band's album:
+# Bryan Ferry -> Roxy Music). artist_url -> the best match; artist_rels_url -> its relations; bands() -> names.
+sub artist_url {
+	my ($name) = @_;
+	return undef unless defined $name && length $name;
+	return MB_BASE . '/artist?query=' . _esc('artist:"' . _lucene($name) . '"') . '&fmt=json&limit=1';
+}
+
+sub artist_rels_url {
+	my ($j) = @_;
+	my $a = ref $j eq 'HASH' && ref $j->{artists} eq 'ARRAY' ? $j->{artists}[0] : undef;
+	return undef unless $a && ($a->{score} // 0) >= 90 && ($a->{id} // '') =~ /\A[0-9a-f-]{36}\z/;
+	return MB_BASE . "/artist/$a->{id}?inc=artist-rels&fmt=json";
+}
+
+sub bands {
+	my ($j) = @_;
+	my %seen;
+	return [ grep { !$seen{$_}++ } map { $_->{artist}{name} }
+		grep { ($_->{type} // '') eq 'member of band' && ($_->{direction} // '') eq 'forward' && $_->{artist} && defined $_->{artist}{name} }
+		@{ ref $j eq 'HASH' && ref $j->{relations} eq 'ARRAY' ? $j->{relations} : [] } ];
 }
 
 sub release_url {

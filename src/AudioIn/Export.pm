@@ -186,7 +186,7 @@ sub _replay_gain {
 	my %rates = map { $_->{rate} => 1 } @t;
 	my $skip = !$c->{metaflac} ? 'metaflac not found' : keys(%rates) > 1 ? 'tracks have different sample rates ('
 		. join(', ', sort { $a <=> $b } keys %rates) . ' Hz)' : undef;
-	return $self->_gain_done("ReplayGain skipped: $skip") if $skip;
+	return $self->_gain_done("ReplayGain skipped: $skip", 0, $skip) if $skip;
 	my $tmp = $c->{tmp};
 	$tmp = Encode::decode('UTF-8', $tmp) unless utf8::is_utf8($tmp);
 	my @files = map { Plugins::AudioIn::Naming::fs_bytes("$tmp/$_->{file}") } @t;
@@ -201,21 +201,22 @@ sub _replay_gain {
 				my ($st) = @_;
 				delete $c->{job};
 				return $self->_fail('cancelled') if $c->{cancelled};
-				return $self->_gain_done("ReplayGain skipped: metaflac $st: " . join(' | ', @out)) if $st != 0;
+				return $self->_gain_done("ReplayGain skipped: metaflac $st: " . join(' | ', @out), 0, 'metaflac failed') if $st != 0;
 				my $g = _album_gain(Plugins::AudioIn::Naming::fs_bytes("$tmp/$t[0]{file}"), $c->{metaflac});
-				$self->_gain_done('ReplayGain added' . (defined $g ? ", album gain $g" : ''), 1);
+				$self->_gain_done('ReplayGain added' . (defined $g ? ", album gain $g" : ''), 1, $g);
 			},
 		);
 	};
-	return $self->_gain_done('ReplayGain skipped: spawn: ' . ($@ || '?')) unless $c->{job};
+	return $self->_gain_done('ReplayGain skipped: spawn: ' . ($@ || '?'), 0, 'metaflac failed') unless $c->{job};
 	return;
 }
 
 sub _gain_done {
-	my ($self, $msg, $ok) = @_;
+	my ($self, $msg, $ok, $note) = @_;    # $note: the album gain when added, the short reason when skipped
 	my $c = $self->{cur} or return;
 	push @{ $c->{log} }, '', $msg;
 	$c->{gain} = $ok ? 1 : 0;
+	$c->{gain_note} = $note;
 	$self->_log($ok ? 'info' : 'warn', "export $c->{session}: $msg");
 	return $self->_finish;
 }
@@ -248,7 +249,7 @@ sub _finish {
 		return $self->_fail_done($c, "rename: $!");
 	}
 	$self->{last} = { running => 0, ok => 1, session => $c->{session}, dir => $dest, total => $c->{done}, at => time,
-		(defined $c->{gain} ? (replay_gain => $c->{gain}) : ()) };
+		(defined $c->{gain} ? (replay_gain => $c->{gain}, replay_gain_note => $c->{gain_note}) : ()) };
 	$self->_log(info => "export $c->{session}: $c->{done} tracks -> $dest");
 	eval { $c->{on_done}->($self->{last}) if $c->{on_done}; 1 };
 	$self->_changed;

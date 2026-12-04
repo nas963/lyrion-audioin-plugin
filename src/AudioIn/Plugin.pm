@@ -44,6 +44,8 @@ use Plugins::AudioIn::Menu;
 use Plugins::AudioIn::Naming;
 use Plugins::AudioIn::Metadata;
 use Plugins::AudioIn::ProtocolHandler;
+use Plugins::AudioIn::Art;
+use Encode ();
 use Plugins::AudioIn::Sessions;
 use Plugins::AudioIn::State;
 use Plugins::AudioIn::Tools;
@@ -138,7 +140,9 @@ sub input_device {
 	return $STATE->{input}{dev};
 }
 
+# $client (optional): the player asking, so a paused player gets the still picture.
 sub _input_info {
+	my ($client) = @_;
 	my $in = $STATE ? $STATE->{input} : {};
 	my $s = $STATE ? $STATE->current_session : undef;
 	my $m = $s ? $s->{meta} : {};
@@ -146,10 +150,40 @@ sub _input_info {
 		open   => $in->{open},
 		rate   => $in->{rate},
 		title  => $m->{album} // Slim::Utils::Strings::string('PLUGIN_AUDIOIN'),
-		cover  => ($s && $m->{cover}) ? "/plugins/AudioIn/cover/$s->{id}.jpg" : undef,
+		cover  => _now_playing_art($s, $client),
 		artist => $m->{artist},
 		album  => defined $m->{album} ? $m->{album} : undef,
 	};
+}
+
+# Now-playing picture: a spinning record or cassette for those source types (the cover is its label), the cover
+# otherwise. The stamp changes with the cover and the names, so players fetch the new picture.
+# Cover URL: the dot before the stamp keeps the name the LMS resizer would look for (Material adds _WxH).
+sub _now_playing_art {
+	my ($s, $client) = @_;
+	return undef unless $s;
+	my $m = $s->{meta} || {};
+	my $type = $s->{type} // '';
+	if ($Plugins::AudioIn::Art::KINDS{$type}) {
+		my $sum = unpack('%32C*', Encode::encode('UTF-8', join("|", $Plugins::AudioIn::Art::DRAWING, $m->{cover} // 0, $m->{artist} // '', $m->{album} // '')));
+		my $still = $client && eval { $client->isPaused } ? '-still' : '';
+		return "/plugins/AudioIn/art/$s->{id}.$sum.$type$still.svg";
+	}
+	return $m->{cover} ? "/plugins/AudioIn/cover/$s->{id}.$m->{cover}.jpg" : undef;
+}
+
+# The live stream has no duration (Material and the Cast screen then show only the elapsed time), except while
+# paused: LMS stops a paused remote stream of unknown duration once the player buffer is full (it assumes radio),
+# so a pause gives the song a long duration (timeshift keeps working) and Play takes it away again.
+sub _on_pause {
+	my ($request) = @_;
+	my $client = $request->client or return;
+	my $song = eval { $client->playingSong } or return;
+	my $url = eval { $song->currentTrack->url } or return;
+	return unless Plugins::AudioIn::ProtocolHandler->is_ours($url);
+	my $p = $request->getParam('_newvalue') // $request->getRequest(2);
+	$song->duration($p ? Plugins::AudioIn::ProtocolHandler::LIVE_SECS : 0);
+	return;
 }
 
 # ---------- init / shutdown ----------
@@ -187,6 +221,20 @@ sub initPlugin {
 
 	Slim::Player::ProtocolHandlers->registerHandler(audioin => 'Plugins::AudioIn::ProtocolHandler');
 	Plugins::AudioIn::ProtocolHandler->set_info(\&_input_info);
+	# Play on a closed input (after Close input, the idle close or a restart) opens it and waits for it
+	Plugins::AudioIn::ProtocolHandler->set_opener(sub {
+		my ($cb) = @_;
+		$STATE->open_input;
+		my ($n, $go) = (0);
+		$go = sub {
+			my $i = _input_info();
+			if ($i->{open} && $i->{rate}) { undef $go; return $cb->(1) }
+			if (++$n > 40) { undef $go; return $cb->(0) }
+			_timer(0.2, $go);
+		};
+		_timer(0.2, $go);
+	});
+	Slim::Control::Request::subscribe(\&_on_pause, [ ['playlist'], ['pause'] ]);
 
 	$CAPTURE = Plugins::AudioIn::CaptureClient->new(
 		argv         => \&_helper_argv,
@@ -298,8 +346,19 @@ sub shutdownPlugin {
 	return;
 }
 
+# Players that have the input as their current song, playing or paused: a paused listener is not inactivity
+# (the input must stay open so Play continues where it stopped).
+sub _players_on_input {
+	return grep {
+		my $c = $_;
+		my $url = eval { my $s = $c->playingSong; $s && $s->currentTrack->url } // '';
+		Plugins::AudioIn::ProtocolHandler->is_ours($url) && eval { $c->isPlaying || $c->isPaused };
+	} Slim::Player::Client::clients();
+}
+
 sub _idle_tick {
 	$IDLE = _timer(IDLE_EVERY, \&_idle_tick);
+	eval { $STATE->{activity} = $STATE->{now}->() if $STATE && _players_on_input(); 1 } or $log->error("idle: $@");
 	eval { $STATE->idle_check if $STATE; 1 } or $log->error("idle: $@");
 	return;
 }
@@ -353,7 +412,17 @@ sub _cli_eq {
 	$log->info("software phono EQ: $mode");
 	return _done($request, 1, undef);
 }
-sub _cli_close { my ($r) = @_; _simple($r, $STATE->close_input) }
+# Closing the input also stops every player that plays it: otherwise the player stays in play and starts again
+# by itself when the input is opened the next time.
+sub _cli_close {
+	my ($r) = @_;
+	for my $c (Slim::Player::Client::clients()) {
+		my $url = eval { my $s = $c->playingSong; $s && $s->currentTrack->url } // '';
+		next unless Plugins::AudioIn::ProtocolHandler->is_ours($url);
+		eval { $c->execute([ 'stop' ]); 1 } or $log->warn('stop ' . $c->id . ": $@");
+	}
+	_simple($r, $STATE->close_input);
+}
 
 sub _cli_meter {
 	my ($request) = @_;
@@ -392,7 +461,7 @@ sub _cli_listen {
 		my $url = Plugins::AudioIn::ProtocolHandler->url_for(delay => $prefs->get('listenDelay') // 3, t => int(Time::HiRes::time()));
 		my $i = _input_info();
 		my $track = Slim::Schema->updateOrCreate({ url => $url, attributes => {
-			CT => 'ain', SECS => Plugins::AudioIn::ProtocolHandler::LIVE_SECS, TITLE => $i->{title}, RATE => $i->{rate}, SAMPLESIZE => 24, CHANNELS => 2,
+			CT => 'ain', SECS => 0, TITLE => $i->{title}, RATE => $i->{rate}, SAMPLESIZE => 24, CHANNELS => 2,
 			(defined $i->{artist} ? (ARTIST => $i->{artist}) : ()), (defined $i->{album} ? (ALBUM => $i->{album}) : ()),
 		} });
 		return _done($request, 0, { error => 'play_failed' }) unless $track;
@@ -754,10 +823,16 @@ sub _cli_mb_search {
 		barcode => _param($request, 'barcode'), fuzzy => 1);
 	$request->setStatusProcessing;
 	my $type = $s ? $s->{type} : $prefs->get('sourceType');
+	# last try, when the artist and the album were given: the album title alone (Avalon is Roxy Music's, not Bryan
+	# Ferry's); the page says that the artist did not match
+	my $title_only = defined $artist && length $artist && defined $album && length $album
+		? Plugins::AudioIn::Metadata::search_url(undef, $album) : undef;
 	my $reply = sub {
 		my ($list, $was_fuzzy) = @_;
 		$request->addResult(ok => 1);
-		$request->addResult(fuzzy => 1) if $was_fuzzy;
+		$request->addResult(fuzzy => 1) if $was_fuzzy && $was_fuzzy ne 'title' && $was_fuzzy ne 'band';
+		$request->addResult(band => 1) if $was_fuzzy && $was_fuzzy eq 'band';
+		$request->addResult(title_only => 1) if $was_fuzzy && $was_fuzzy eq 'title';
 		$request->addResult(releases => [ @$list[ 0 .. ($#$list < 24 ? $#$list : 24) ] ]);
 		$request->setStatusDone;
 	};
@@ -770,7 +845,32 @@ sub _cli_mb_search {
 		_json_get_retry($fuzzy, sub {
 			my ($j2, $err2) = @_;
 			return $reply->($list) if $err2;
-			$reply->(Plugins::AudioIn::Metadata::parse_search($j2, $type), 1);
+			my $l2 = Plugins::AudioIn::Metadata::parse_search($j2, $type);
+			return $reply->($l2, 1) if @$l2 || !$title_only;
+			my $by_title = sub {
+				_json_get_retry($title_only, sub {
+					my ($j3, $err3) = @_;
+					return $reply->($l2) if $err3;
+					$reply->(Plugins::AudioIn::Metadata::parse_search($j3, $type), 'title');
+				});
+			};
+			# first the groups the artist was a member of (Bryan Ferry -> Roxy Music), then the title alone
+			_json_get_retry(Plugins::AudioIn::Metadata::artist_url($artist), sub {
+				my ($ja, $erra) = @_;
+				my $rels = !$erra && Plugins::AudioIn::Metadata::artist_rels_url($ja) or return $by_title->();
+				_json_get_retry($rels, sub {
+					my ($jr, $errr) = @_;
+					my $bands = $errr ? [] : Plugins::AudioIn::Metadata::bands($jr);
+					return $by_title->() unless @$bands;
+					_json_get_retry(Plugins::AudioIn::Metadata::search_url(undef, $album, artists => $bands), sub {
+						my ($jb, $errb) = @_;
+						my $lb = $errb ? [] : Plugins::AudioIn::Metadata::parse_search($jb, $type);
+						return $by_title->() unless @$lb;
+						$request->addResult(bands => join(', ', @$bands[ 0 .. ($#$bands < 3 ? $#$bands : 3) ]));
+						$reply->($lb, 'band');
+					});
+				});
+			});
 		});
 	});
 	return;

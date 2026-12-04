@@ -497,6 +497,10 @@
     $(id).addEventListener('input', function () { formDirty = true; });
     $(id).addEventListener('change', function () { formDirty = true; });
   });
+  // the source type is saved right away (it decides the sides and the now-playing picture); typed names wait for Save
+  $('s-type').addEventListener('change', function () {
+    if (state && state.session) cmd(['session_edit', 'id:' + state.session.id, 'type:' + $('s-type').value]).then(loadSessions);
+  });
   $('sess-form').onsubmit = function (e) {
     e.preventDefault();
     formDirty = false;
@@ -531,7 +535,7 @@
       $('b-mb').classList.remove('busy');
       if (r.error) { $('mb-info').textContent = errText(r); return; }
       var list = r.releases || [];
-      $('mb-info').textContent = list.length ? t('UI_MB_PICK') + (r.fuzzy ? ' ' + t('UI_MB_FUZZY') : '') : t('UI_MB_NONE');
+      $('mb-info').textContent = list.length ? t('UI_MB_PICK') + (r.fuzzy ? ' ' + t('UI_MB_FUZZY') : '') + (r.title_only ? ' ' + t('UI_MB_TITLE_ONLY') : '') + (r.band ? ' ' + t('UI_MB_BAND', [r.bands || '']) : '') : t('UI_MB_NONE');
       list.forEach(function (x) {
         var li = document.createElement('li');
         var d = document.createElement('div'); d.className = 'mb-t';
@@ -987,7 +991,9 @@
     if (x.running) { edStatus(t('UI_EXPORTING') + ' ' + x.done + '/' + x.total + (x.title ? ' · ' + x.title : '')); return; }
     exportWatch = false;
     if (x.ok) {
-      edStatus(t('UI_EXPORT_DONE', [x.total || keptCount(), x.dir]), 'ok');
+      var rg = x.replay_gain === 1 ? ' ' + t('UI_RG_ADDED') + (x.replay_gain_note ? ' ' + x.replay_gain_note : '') + '.'
+        : x.replay_gain === 0 ? ' ' + t('UI_RG_SKIPPED') + (x.replay_gain_note ? ' (' + x.replay_gain_note + ')' : '') + '.' : '';
+      edStatus(t('UI_EXPORT_DONE', [x.total || keptCount(), x.dir]) + rg, 'ok');
       var sid = ed.sid, ses = sessionsById[sid] || (state && state.session) || {};
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'small primary'; b.textContent = t('UI_MOVE'); b.title = t('UI_TIP_MOVE');

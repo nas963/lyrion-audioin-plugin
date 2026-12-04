@@ -103,6 +103,7 @@ Plugins::AudioIn::Jobs::run_loop_for_tests(60);
 my $rg = $ex->snapshot;
 ok($rg->{ok}, 'export with ReplayGain succeeded') or diag explain $rg;
 is($rg->{replay_gain}, 1, 'ReplayGain reported as added');
+like($rg->{replay_gain_note}, qr/^-?[\d.]+ dB\z/, 'the album gain is reported for the page');
 is($rg->{dir}, "$plan->{dir} (3)", 'into " (3)"');
 my %album;
 for my $t (@{ $plan->{tracks} }) {
@@ -123,6 +124,7 @@ Plugins::AudioIn::Jobs::run_loop_for_tests(60);
 my $mx = $ex->snapshot;
 ok($mx->{ok}, 'mixed rates: export still succeeds');
 is($mx->{replay_gain}, 0, 'mixed rates: ReplayGain skipped');
+like($mx->{replay_gain_note}, qr/different sample rates/, 'the short reason is reported for the page');
 like(do { local (@ARGV, $/) = ("$mx->{dir}/audioin.log"); <> }, qr/ReplayGain skipped: tracks have different sample rates/, 'the reason is in the album log');
 
 # no metaflac: skipped, export succeeds

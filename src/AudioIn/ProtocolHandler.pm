@@ -28,9 +28,14 @@ my $INFO = sub { {} };
 # Item duration: LMS (StreamingController::_CheckPaused) STOPS a remote stream of unknown duration
 # as soon as the player buffer fills during a pause (it assumes radio). With a known duration it leaves it
 # paused: the pipe stands still, audioin-tap stays at its position in the ring and Play continues (timeshift).
+# So the stream has no duration while it plays (the UIs show only the elapsed time) and LIVE_SECS while
+# paused (Plugin::_on_pause sets it on the song).
 use constant LIVE_SECS => 24 * 3600;
 
 sub set_info { my ($class, $cb) = @_; $INFO = $cb if ref $cb eq 'CODE'; return }
+
+my $OPENER;    # sub($done->($ok)): opens the input (Plugin)
+sub set_opener { my ($class, $cb) = @_; $OPENER = $cb if ref $cb eq 'CODE'; return }
 
 sub url_for {
 	my ($class, %o) = @_;
@@ -53,14 +58,14 @@ sub new             { undef }    # LMS goes via the command (capability R), neve
 
 sub getMetadataFor {
 	my ($class, $client, $url) = @_;
-	my $i = eval { $INFO->() } || {};
+	my $i = eval { $INFO->($client) } || {};
 	return {
 		title    => $i->{title} // 'Audio In',
 		artist   => $i->{artist},
 		album    => $i->{album},
 		cover    => $i->{cover} // '/plugins/AudioIn/audioin-icon.png',
 		icon     => $i->{cover} // '/plugins/AudioIn/audioin-icon.png',
-		duration => LIVE_SECS,
+		duration => 0,
 		type     => $i->{rate} ? sprintf('PCM %d/%g', 24, $i->{rate} / 1000) : 'PCM',
 		samplerate => $i->{rate},
 		samplesize => 24,
@@ -77,10 +82,16 @@ sub getNextTrack {
 	my $url = $track->url;
 	my $i = eval { $INFO->() } || {};
 	unless ($i->{open} && $i->{rate}) {
-		$log->warn("$url: the input is not open");
-		return $errorCb->('PLUGIN_AUDIOIN_NOT_OPEN', $url);
+		return $errorCb->('PLUGIN_AUDIOIN_NOT_OPEN', $url) unless $OPENER;
+		$log->info("$url: the input is closed, opening it");
+		return $OPENER->(sub {
+			my ($ok) = @_;
+			return $class->getNextTrack($song, $successCb, $errorCb) if $ok && eval { $INFO->()->{open} };
+			$log->warn("$url: the input could not be opened");
+			$errorCb->('PLUGIN_AUDIOIN_NOT_OPEN', $url);
+		});
 	}
-	my %attr = (CT => 'ain', SECS => LIVE_SECS, RATE => $i->{rate}, SAMPLESIZE => 24, CHANNELS => 2, ENDIAN => 0,
+	my %attr = (CT => 'ain', SECS => 0, RATE => $i->{rate}, SAMPLESIZE => 24, CHANNELS => 2, ENDIAN => 0,
 		TITLE => $i->{title} // 'Audio In');
 	$attr{ARTIST} = $i->{artist} if defined $i->{artist};
 	$attr{ALBUM}  = $i->{album}  if defined $i->{album};

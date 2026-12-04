@@ -94,6 +94,24 @@
             return;
         }
         window.audioinMaterialInstalled = true;
+        // Live input: no duration, so Material shows only the elapsed time, small and alone; make it a big clock
+        // (only while the player plays Audio In, radio streams stay as they are)
+        var css = document.createElement("style");
+        // (while paused the stream reports a long length so LMS keeps it: the bar and that length stay hidden)
+        css.textContent = "body.audioin-live .np-time-layout{height:auto!important}"
+            + "body.audioin-live .np-time-layout .np-pos{font-size:2.4em;line-height:1.2em;height:auto;margin:0.1em 0 0.35em;"
+            + "text-align:center!important;width:100%}"
+            + "body.audioin-live .np-time-layout #pos-slider,body.audioin-live .np-time-layout .np-duration{display:none!important}"
+            // only Pause does something for a live input: repeat, shuffle, previous and next are hidden (the space
+            // stays, so Pause keeps its place in the middle)
+            + "body.audioin-live .np-playback .np-std-button,body.audioin-live .np-playback .np-skip,"
+            + "body.audioin-live .np-controls .np-std-button,body.audioin-live .np-controls .np-skip{visibility:hidden!important}";
+        document.head.appendChild(css);
+        bus.$on("playerStatus", function (st) {
+            var c = st && st.current ? st.current : {};
+            var live = /\/plugins\/AudioIn\//.test(c.artwork_url || "") || /^audioin:/.test(c.url || "");
+            document.body.classList.toggle("audioin-live", live);
+        });
         bus.$on("homeScreenItems", function (view) {
             if (view.initItems && view.top) {
                 safeAttach(view);

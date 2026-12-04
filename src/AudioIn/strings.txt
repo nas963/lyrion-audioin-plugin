@@ -754,6 +754,14 @@ PLUGIN_AUDIOIN_UI_EXPORT_STARTED
 	EN	Export started...
 	SR	Izvoz je počeo...
 
+PLUGIN_AUDIOIN_UI_RG_ADDED
+	EN	ReplayGain added, album gain
+	SR	ReplayGain dodat, album gain
+
+PLUGIN_AUDIOIN_UI_RG_SKIPPED
+	EN	ReplayGain skipped
+	SR	ReplayGain preskočen
+
 PLUGIN_AUDIOIN_UI_EXPORT_DONE
 	EN	Exported %s tracks to %s.
 	SR	Izvezeno %s pesama u %s.
@@ -1029,6 +1037,14 @@ PLUGIN_AUDIOIN_UI_STOP_LISTENING
 PLUGIN_AUDIOIN_UI_TIP_STOP_LISTENING
 	EN	Stops playback of the input on the chosen player. Recording, if running, goes on.
 	SR	Zaustavlja reprodukciju ulaza na izabranom plejeru. Snimanje, ako je u toku, nastavlja se.
+
+PLUGIN_AUDIOIN_UI_MB_BAND
+	EN	(Nothing under that artist's own name; these are releases of a group they played in: %s.)
+	SR	(Ništa pod imenom tog izvođača; ovo su izdanja grupe u kojoj je svirao: %s.)
+
+PLUGIN_AUDIOIN_UI_MB_TITLE_ONLY
+	EN	(Nothing by that artist has this title; these are releases with the album title alone, check the artist.)
+	SR	(Taj izvođač nema album sa ovim nazivom; ovo su izdanja samo po nazivu albuma, proveri izvođača.)
 
 PLUGIN_AUDIOIN_UI_MB_FUZZY
 	EN	(Nothing matched the names exactly; these are close matches, check the spelling.)

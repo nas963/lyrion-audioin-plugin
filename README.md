@@ -87,6 +87,9 @@ reads **Stop**; it stops the player (a recording goes on).
 - **Pause is a real pause (timeshift).** While the player is paused the input keeps being recorded into a
   buffer (10 minutes by default). Play continues exactly where it stopped, not live.
 - **Back to live** drops the delay and jumps to the current input.
+- **Now playing**: the live input has no duration, so Material and the Cast screen show only the elapsed time.
+  For a Vinyl or Cassette album the picture is a spinning record or cassette with the album cover as its label
+  (it stands still while the player is paused); other albums show their cover.
 - The volume slider next to the player sets that player's volume (the same as its own controls).
 - Several players can listen at the same time, also while you record.
 
