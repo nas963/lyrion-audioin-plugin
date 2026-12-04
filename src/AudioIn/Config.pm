@@ -31,6 +31,7 @@ our %DEFAULTS = (
 	ripsDir      => '',
 	libraryDir   => '',
 	resTag       => 1,           # [24-96] in the album folder name
+	replayGain   => 1,           # metaflac --add-replay-gain over the whole exported album
 	riaa         => 'off',       # EXPERIMENTAL software phono EQ: off | riaa | riaa_iec (Riaa.pm)
 );
 

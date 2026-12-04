@@ -146,7 +146,7 @@ sub _next {
 	my ($self) = @_;
 	my $c = $self->{cur} or return;
 	my $t = $c->{plan}{tracks}[ $c->{done} ];
-	return $self->_finish unless $t;
+	return $self->_replay_gain unless $t;
 	$c->{title} = $t->{title};
 	# the whole path is encoded once: bytes appended to a character string (a root from the prefs is one) would be
 	# upgraded as latin-1 and encoded a second time when the command runs (a double-encoded file name)
@@ -175,6 +175,60 @@ sub _next {
 	return;
 }
 
+# ReplayGain over the whole new set, in the temp folder before it becomes the album folder: an export is always the
+# complete album (every kept track of every side), so the album gain is right, and a re-export (" (2)") only sees
+# its own files. Never fails the export: a missing metaflac, mixed sample rates or a metaflac error is only logged.
+sub _replay_gain {
+	my ($self) = @_;
+	my $c = $self->{cur} or return;
+	return $self->_finish unless $c->{replay_gain};
+	my @t = @{ $c->{plan}{tracks} };
+	my %rates = map { $_->{rate} => 1 } @t;
+	my $skip = !$c->{metaflac} ? 'metaflac not found' : keys(%rates) > 1 ? 'tracks have different sample rates ('
+		. join(', ', sort { $a <=> $b } keys %rates) . ' Hz)' : undef;
+	return $self->_gain_done("ReplayGain skipped: $skip") if $skip;
+	my $tmp = $c->{tmp};
+	$tmp = Encode::decode('UTF-8', $tmp) unless utf8::is_utf8($tmp);
+	my @files = map { Plugins::AudioIn::Naming::fs_bytes("$tmp/$_->{file}") } @t;
+	my @out;
+	$c->{title} = 'ReplayGain';
+	$self->_changed;
+	$c->{job} = eval {
+		$self->{spawn}->(
+			argv    => [ Plugins::AudioIn::Jobs::low_prio($c->{metaflac}, '--add-replay-gain', @files) ],
+			on_line => sub { push @out, $_[0] if @out < 20 },
+			on_exit => sub {
+				my ($st) = @_;
+				delete $c->{job};
+				return $self->_fail('cancelled') if $c->{cancelled};
+				return $self->_gain_done("ReplayGain skipped: metaflac $st: " . join(' | ', @out)) if $st != 0;
+				my $g = _album_gain(Plugins::AudioIn::Naming::fs_bytes("$tmp/$t[0]{file}"), $c->{metaflac});
+				$self->_gain_done('ReplayGain added' . (defined $g ? ", album gain $g" : ''), 1);
+			},
+		);
+	};
+	return $self->_gain_done('ReplayGain skipped: spawn: ' . ($@ || '?')) unless $c->{job};
+	return;
+}
+
+sub _gain_done {
+	my ($self, $msg, $ok) = @_;
+	my $c = $self->{cur} or return;
+	push @{ $c->{log} }, '', $msg;
+	$c->{gain} = $ok ? 1 : 0;
+	$self->_log($ok ? 'info' : 'warn', "export $c->{session}: $msg");
+	return $self->_finish;
+}
+
+# The album gain as metaflac wrote it, for the log only (a short synchronous read of one tag).
+sub _album_gain {
+	my ($file, $metaflac) = @_;
+	open(my $fh, '-|', $metaflac, '--show-tag=REPLAYGAIN_ALBUM_GAIN', $file) or return;
+	my $l = <$fh>;
+	close $fh;
+	return $l && $l =~ /=\s*(\S+\s*dB)/i ? $1 : undef;
+}
+
 sub _ts { my ($f, $r) = @_; my $s = $f / ($r || 1); return sprintf('%d:%06.3f', int($s / 60), $s - 60 * int($s / 60)) }
 
 sub _finish {
@@ -193,7 +247,8 @@ sub _finish {
 	unless (rename($c->{tmp}, $dest_b)) {
 		return $self->_fail_done($c, "rename: $!");
 	}
-	$self->{last} = { running => 0, ok => 1, session => $c->{session}, dir => $dest, total => $c->{done}, at => time };
+	$self->{last} = { running => 0, ok => 1, session => $c->{session}, dir => $dest, total => $c->{done}, at => time,
+		(defined $c->{gain} ? (replay_gain => $c->{gain}) : ()) };
 	$self->_log(info => "export $c->{session}: $c->{done} tracks -> $dest");
 	eval { $c->{on_done}->($self->{last}) if $c->{on_done}; 1 };
 	$self->_changed;

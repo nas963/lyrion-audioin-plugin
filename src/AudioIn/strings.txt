@@ -426,6 +426,14 @@ PLUGIN_AUDIOIN_SET_RES_TAG_DESC
 	EN	For example "Album (1979) [24-96]".
 	SR	Na primer „Album (1979) [24-96]“.
 
+PLUGIN_AUDIOIN_SET_REPLAY_GAIN
+	EN	Add ReplayGain tags on export
+	SR	Dodaj ReplayGain tagove pri izvozu
+
+PLUGIN_AUDIOIN_SET_REPLAY_GAIN_DESC
+	EN	Track and album gain (metaflac --add-replay-gain), computed once over all tracks of the exported album, so the album gain is correct for a record recorded side by side. Skipped, with a note in the album's audioin.log, if metaflac is missing or the tracks have different sample rates; the export itself never fails because of it.
+	SR	Track i album gain (metaflac --add-replay-gain), računa se jednom nad svim pesmama izvezenog albuma, pa je album gain tačan i za ploču snimljenu stranu po stranu. Preskače se, uz napomenu u audioin.log albuma, ako nema metaflac-a ili pesme imaju različite frekvencije; sam izvoz zbog toga nikad ne pada.
+
 PLUGIN_AUDIOIN_SET_ERR_SOURCE
 	EN	Invalid source.
 	SR	Neispravan izvor.

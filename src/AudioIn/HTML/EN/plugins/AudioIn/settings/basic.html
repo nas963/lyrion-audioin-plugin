@@ -70,6 +70,10 @@
 		<input type="checkbox" name="pref_resTag" value="1" [% IF audioin.resTag %]checked[% END %]>
 	[% END %]
 
+	[% WRAPPER setting title="PLUGIN_AUDIOIN_SET_REPLAY_GAIN" desc="PLUGIN_AUDIOIN_SET_REPLAY_GAIN_DESC" %]
+		<input type="checkbox" name="pref_replayGain" value="1" [% IF audioin.replayGain %]checked[% END %]>
+	[% END %]
+
 <script type="application/json" id="ai-devs">[% audioinDevicesJson %]</script>
 <script type="application/json" id="ai-str">[% audioinStrings %]</script>
 <script>

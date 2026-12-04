@@ -175,6 +175,11 @@ The cut is sample-exact and the audio is not changed. Tags: title, artist, album
 total, date, MusicBrainz IDs, MEDIA and, for vinyl, VINYLTRACK (A1, B3...); the cover is embedded and saved as
 `cover.jpg`. Exporting again creates a new folder with ` (2)` instead of overwriting.
 
+**ReplayGain** (on by default): after the tracks are cut, `metaflac --add-replay-gain` runs once over all tracks of
+the exported album, so the album gain is right even for a record recorded side by side. If metaflac is missing or
+the tracks have different sample rates, it is skipped and the reason is written to the album's `audioin.log`; the
+export itself never fails because of it.
+
 **Move to library** (in the editor after an export, and in the Album card) asks where the album goes: the main
 music folder (for example `CD`, `HiRes`, `Vinyl` if you keep them separate), then the artist folder (existing or
 new), and the album folder name. **Nothing in the library is ever overwritten**: if a folder with that name
@@ -234,6 +239,7 @@ A change is heard after the listening delay (a few seconds), like any other chan
 | Close input after | 10 min | of inactivity; a closed input frees the card |
 | FLAC compression | 5 | 0-8, only size and speed, never the sound |
 | Resolution in the folder name | on | `[24-96]` at the end of the album folder |
+| ReplayGain on export | on | track and album gain tags, computed over the whole album |
 | Recordings folder | `/var/lib/squeezeboxserver/AudioIn-Rips` | recordings and exported albums before the move |
 
 ## Tips

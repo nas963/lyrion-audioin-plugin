@@ -568,6 +568,7 @@ sub _cli_export {
 		root => $root, res_tag => $prefs->get('resTag'), cover => $SESSIONS->cover_path($s));
 	return _done($request, 0, { error => $perr }) unless $plan;
 	_simple($request, $EXPORT->start(plan => $plan, session => $sid, root => $root, flac => $flac,
+		replay_gain => $prefs->get('replayGain') ? 1 : 0, metaflac => Plugins::AudioIn::Tools::find('metaflac'),
 		level => $prefs->get('flacLevel'), on_done => sub {
 			my ($r) = @_;
 			my $fresh = $SESSIONS->get($sid) or return;

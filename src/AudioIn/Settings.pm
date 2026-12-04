@@ -20,7 +20,7 @@ use Plugins::AudioIn::Sessions;
 use Plugins::AudioIn::Tools;
 
 our @SHOWN = qw(source device format rate inputMap testFile sourceType preroll listenDelay reaction ringMinutes
-	idleClose flacLevel ripsDir resTag);
+	idleClose flacLevel ripsDir resTag replayGain);
 
 sub _creatable {
 	my ($dir) = @_;
@@ -100,6 +100,7 @@ sub validate {
 	else { $e{ripsDir} = 'PLUGIN_AUDIOIN_SET_ERR_RIPS_DIR' }
 
 	$c{resTag} = $in->{resTag} ? 1 : 0;
+	$c{replayGain} = $in->{replayGain} ? 1 : 0;
 	return (\%c, \%e);
 }
 
@@ -144,6 +145,7 @@ sub handler {
 		if (%$err) {
 			%view = (%view, %in);
 			$view{resTag} = $in{resTag} ? 1 : 0;
+			$view{replayGain} = $in{replayGain} ? 1 : 0;
 			$params->{warning} = join '<br/>', map { Slim::Utils::Strings::string($err->{$_}) } grep { $err->{$_} } @SHOWN;
 		}
 		else {

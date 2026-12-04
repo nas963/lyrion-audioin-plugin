@@ -92,5 +92,49 @@ like($title, qr/TITLE=Second: part\/2/, 'tag TITLE with the original characters'
 ($ok) = $ex->start(plan => $plan, session => $s->{id}, root => "$dir/out", flac => $flac, level => 0);
 Plugins::AudioIn::Jobs::run_loop_for_tests(60);
 is($ex->snapshot->{dir}, "$plan->{dir} (2)", 'a repeated export goes into " (2)"');
+ok(!defined $ex->snapshot->{replay_gain}, 'ReplayGain off: nothing done');
+my $g0 = `'$meta' --show-tag=REPLAYGAIN_ALBUM_GAIN '$out/01 - First.flac'`;
+is($g0, '', 'ReplayGain off: no tags');
+
+# ReplayGain on: computed over the whole new set, before the folder appears
+($ok) = $ex->start(plan => $plan, session => $s->{id}, root => "$dir/out", flac => $flac, level => 0,
+	replay_gain => 1, metaflac => $meta);
+Plugins::AudioIn::Jobs::run_loop_for_tests(60);
+my $rg = $ex->snapshot;
+ok($rg->{ok}, 'export with ReplayGain succeeded') or diag explain $rg;
+is($rg->{replay_gain}, 1, 'ReplayGain reported as added');
+is($rg->{dir}, "$plan->{dir} (3)", 'into " (3)"');
+my %album;
+for my $t (@{ $plan->{tracks} }) {
+	my $f = Encode::encode('UTF-8', "$rg->{dir}/$t->{file}");
+	my $tags = `'$meta' --show-tag=REPLAYGAIN_TRACK_GAIN --show-tag=REPLAYGAIN_ALBUM_GAIN '$f'`;
+	like($tags, qr/REPLAYGAIN_TRACK_GAIN=\S+ dB/, "track $t->{n}: track gain");
+	$album{$1} = 1 if $tags =~ /REPLAYGAIN_ALBUM_GAIN=(\S+ dB)/;
+}
+is(scalar keys %album, 1, 'one album gain shared by all tracks');
+like(do { local (@ARGV, $/) = ("$rg->{dir}/audioin.log"); <> }, qr/ReplayGain added, album gain \S+ dB/, 'noted in the album log');
+
+# mixed sample rates: album gain skipped, the export still succeeds
+my %mixed = (%$plan, tracks => [ map { { %$_ } } @{ $plan->{tracks} } ]);
+$mixed{tracks}[0]{rate} = 48000;
+($ok) = $ex->start(plan => \%mixed, session => $s->{id}, root => "$dir/out", flac => $flac, level => 0,
+	replay_gain => 1, metaflac => $meta);
+Plugins::AudioIn::Jobs::run_loop_for_tests(60);
+my $mx = $ex->snapshot;
+ok($mx->{ok}, 'mixed rates: export still succeeds');
+is($mx->{replay_gain}, 0, 'mixed rates: ReplayGain skipped');
+like(do { local (@ARGV, $/) = ("$mx->{dir}/audioin.log"); <> }, qr/ReplayGain skipped: tracks have different sample rates/, 'the reason is in the album log');
+
+# no metaflac: skipped, export succeeds
+($ok) = $ex->start(plan => $plan, session => $s->{id}, root => "$dir/out", flac => $flac, level => 0,
+	replay_gain => 1, metaflac => undef);
+Plugins::AudioIn::Jobs::run_loop_for_tests(60);
+ok($ex->snapshot->{ok} && $ex->snapshot->{replay_gain} == 0, 'no metaflac: skipped, export succeeds');
+
+# metaflac fails: skipped, export succeeds
+($ok) = $ex->start(plan => $plan, session => $s->{id}, root => "$dir/out", flac => $flac, level => 0,
+	replay_gain => 1, metaflac => '/bin/false');
+Plugins::AudioIn::Jobs::run_loop_for_tests(60);
+ok($ex->snapshot->{ok} && $ex->snapshot->{replay_gain} == 0, 'metaflac error: skipped, export succeeds');
 
 done_testing;
