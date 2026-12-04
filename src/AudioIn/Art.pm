@@ -1,6 +1,6 @@
 package Plugins::AudioIn::Art;
 
-# Now-playing artwork for the live input: an animated record (vinyl) or cassette (cassette), drawn as SVG.
+# Now-playing artwork for the live input: an animated record (vinyl, drawn) or cassette (a photo with turning reels), as SVG.
 # The album cover, when there is one, is the record's label or the cassette's label picture; it is embedded as a
 # data: URI, because an SVG shown through <img> or a CSS background may not load anything outside itself.
 # still => 1 draws the same picture without the animation (the player is paused).
@@ -12,7 +12,7 @@ use warnings;
 use MIME::Base64 ();
 
 our %KINDS = (vinyl => 1, cassette => 1);
-our $DRAWING = 2;    # bump when the drawing changes: pictures cached in the session folders are redrawn
+our $DRAWING = 4;    # bump when the drawing changes: pictures cached in the session folders are redrawn
 
 sub _x {
 	my ($s) = @_;
@@ -80,55 +80,50 @@ $label
 SVG
 }
 
+# The cassette is a photo (Art/cassette.jpg, 930x585, a clear cassette with white reels), shown 900 wide at (50, 49).
+# The two reels are square crops of the same photo (Art/reel-l.jpg, reel-r.jpg) laid over it, clipped to a circle
+# and turned; the numbers below are their place and size in the 1000x1000 picture.
+my %PHOTO;
+sub _photo {
+	my ($name) = @_;
+	return $PHOTO{$name} //= do {
+		my $dir = __FILE__;
+		$dir =~ s{[^/\\]+$}{};
+		my $f = "${dir}Art/$name";
+		my $b = '';
+		if (open my $fh, '<:raw', $f) { local $/; $b = <$fh>; close $fh }
+		'data:image/jpeg;base64,' . MIME::Base64::encode_base64($b, '');
+	};
+}
+
 sub _reel {
-	my ($cx, $tape) = @_;
-	my $spokes = join '', map {
-		my $a = $_ * 3.14159265 / 3;
-		sprintf('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#ddd" stroke-width="9" stroke-linecap="round"/>',
-			$cx + 22 * cos($a), 640 + 22 * sin($a), $cx + 44 * cos($a), 640 + 44 * sin($a));
-	} 0 .. 5;
-	return <<"SVG";
-<circle cx="$cx" cy="640" r="$tape" fill="#3b2a1e"/>
-<g class="reel">
-<circle cx="$cx" cy="640" r="58" fill="#f2f2f2" stroke="#bbb" stroke-width="3"/>
-<circle cx="$cx" cy="640" r="44" fill="#2a2a2a"/>
-$spokes
-<circle cx="$cx" cy="640" r="12" fill="#f2f2f2"/>
-<rect x="@{[ $cx - 4 ]}" y="590" width="8" height="18" rx="2" fill="#bbb"/>
-</g>
-SVG
+	my ($n, $x, $y, $size, $r) = @_;
+	my ($cx, $cy) = ($x + $size / 2, $y + $size / 2);
+	my $img = _photo("reel-$n.jpg");
+	return qq{<clipPath id="r$n"><circle cx="$cx" cy="$cy" r="$r"/></clipPath>}
+		. qq{<g class="reel"><image x="$x" y="$y" width="$size" height="$size" clip-path="url(#r$n)" href="$img"/></g>};
 }
 
 sub _cassette {
 	my ($img, $o) = @_;
+	my $body = _photo('cassette.jpg');
 	my $pic = $img
-		? qq{<clipPath id="pic"><rect x="150" y="330" width="150" height="150" rx="6"/></clipPath><image x="150" y="330" width="150" height="150" preserveAspectRatio="xMidYMid slice" clip-path="url(#pic)" href="$img"/>}
+		? qq{<clipPath id="pic"><rect x="70" y="665" width="240" height="240" rx="10"/></clipPath><image x="70" y="665" width="240" height="240" preserveAspectRatio="xMidYMid slice" clip-path="url(#pic)" href="$img"/>}
 		: '';
-	my $tx = $img ? 330 : 160;
-	my $artist = _x(_cut($o->{artist}, $img ? 26 : 34));
-	my $title = _x(_cut($o->{title}, $img ? 28 : 36));
-	my $l = _reel(345, 112);
-	my $r = _reel(655, 78);
+	my ($tx, $anchor) = $img ? (350, 'start') : (500, 'middle');
+	my $artist = _x(_cut($o->{artist}, $img ? 22 : 32));
+	my $title = _x(_cut($o->{title}, $img ? 26 : 38));
+	my $l = _reel('l', 139.03, 129.32, 338.71, 165.5);
+	my $r = _reel('r', 512.58, 124.48, 354.19, 173.2);
 	return <<"SVG";
-<rect x="84" y="262" width="832" height="536" rx="34" fill="#000" opacity="0.45"/>
-<rect x="80" y="250" width="840" height="530" rx="34" fill="#2b2d31" stroke="#45484e" stroke-width="4"/>
-<rect x="120" y="290" width="760" height="420" rx="18" fill="#e9e3d3"/>
-<rect x="120" y="290" width="760" height="22" rx="10" fill="#c7402f"/>
-$pic
-<text x="$tx" y="380" font-size="40" font-weight="700" fill="#2a2a2a">$artist</text>
-<text x="$tx" y="436" font-size="34" fill="#444">$title</text>
-<clipPath id="win"><rect x="250" y="560" width="500" height="160" rx="70"/></clipPath>
-<rect x="250" y="560" width="500" height="160" rx="70" fill="#1b1b1b"/>
-<g clip-path="url(#win)">
+<rect x="56" y="62" width="900" height="566" rx="22" fill="#000" opacity="0.5"/>
+<clipPath id="body"><rect x="50" y="49" width="900" height="566" rx="18"/></clipPath>
+<image x="50" y="49" width="900" height="566" clip-path="url(#body)" href="$body"/>
 $l
 $r
-<rect x="345" y="696" width="310" height="24" fill="#3b2a1e"/>
-</g>
-<rect x="250" y="560" width="500" height="160" rx="70" fill="none" stroke="#888" stroke-width="3"/>
-<path d="M230 780 L270 730 H730 L770 780 Z" fill="#202226" stroke="#45484e" stroke-width="3"/>
-<circle cx="330" cy="758" r="11" fill="#111"/>
-<circle cx="670" cy="758" r="11" fill="#111"/>
-<circle cx="120" cy="290" r="9" fill="#555"/><circle cx="880" cy="290" r="9" fill="#555"/>
+$pic
+<text x="$tx" y="760" text-anchor="$anchor" font-size="50" font-weight="700" fill="#eee">$artist</text>
+<text x="$tx" y="828" text-anchor="$anchor" font-size="40" fill="#bbb">$title</text>
 SVG
 }
 
