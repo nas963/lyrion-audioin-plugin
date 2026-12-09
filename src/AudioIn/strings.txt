@@ -1034,6 +1034,10 @@ PLUGIN_AUDIOIN_UI_STOP_LISTENING
 	EN	Stop
 	SR	Zaustavi
 
+PLUGIN_AUDIOIN_UI_TIP_LISTEN_PAUSE
+	EN	Pauses the input on the chosen player and resumes it from the same place (timeshift). Recording, if running, goes on.
+	SR	Pauzira ulaz na izabranom plejeru i nastavlja od istog mesta (timeshift). Snimanje, ako je u toku, nastavlja se.
+
 PLUGIN_AUDIOIN_UI_TIP_STOP_LISTENING
 	EN	Stops playback of the input on the chosen player. Recording, if running, goes on.
 	SR	Zaustavlja reprodukciju ulaza na izabranom plejeru. Snimanje, ako je u toku, nastavlja se.

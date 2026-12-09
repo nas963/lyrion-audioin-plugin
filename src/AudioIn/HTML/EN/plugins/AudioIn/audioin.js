@@ -380,7 +380,10 @@
     if (!pid) return;
     rpc(pid, ['status', '-', 1, 'tags:u']).then(function (r) {
       var cur = (r.playlist_loop || [])[0];
-      var on = r.mode === 'play' && !!cur && /^audioin:/.test(cur.url || '');
+      var on = (r.mode === 'play' || r.mode === 'pause') && !!cur && /^audioin:/.test(cur.url || '');
+      var p = $('b-lpause');
+      p.hidden = !on;
+      p.textContent = t(r.mode === 'pause' ? 'UI_RESUME' : 'UI_PAUSE');
       if (on === playerListening) return;
       playerListening = on;
       var b = $('b-listen');
@@ -483,6 +486,10 @@
       return;
     }
     spin(this, cmd(['listen'], true).then(function (r) { setTimeout(loadPlayerState, 500); return r; }));
+  };
+  $('b-lpause').onclick = function () {
+    var pid = $('player').value;
+    if (pid) rpc(pid, ['pause']).then(function () { setTimeout(loadPlayerState, 300); });
   };
   $('b-live').onclick = function () { spin(this, cmd(['listen'], true)); };
   $('b-rec').onclick = function () { cmd(['rec_start', 'part:' + $('part').value]).then(loadSessions); };

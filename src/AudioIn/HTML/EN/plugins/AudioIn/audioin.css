@@ -87,7 +87,7 @@ button.icon.sm svg { width: 18px; height: 18px; }
 .msg { padding: 8px 12px; border-radius: 8px; margin: 8px 0; background: var(--hint-bg); border: 1px solid var(--hint-line); }
 .msg.ok { background: var(--ok-bg); border-color: var(--ok); }
 .msg.err { background: var(--err-bg); border-color: var(--err); }
-.msg[hidden] { display: none; }
+.msg[hidden], button[hidden] { display: none; }
 
 .time { font-variant-numeric: tabular-nums; font-size: 1.3rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 12px; align-items: end; }
