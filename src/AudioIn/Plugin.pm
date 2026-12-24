@@ -80,12 +80,13 @@ sub getDisplayName { 'PLUGIN_AUDIOIN' }
 
 sub _timer {
 	my ($secs, $cb) = @_;
-	my $h;
-	$h = Slim::Utils::Timers::setTimer(undef, Time::HiRes::time() + $secs, sub {
-		delete $TIMERS{$h};
+	my $key;    # the callback keeps only the key: with the timer itself in it, the two hold each other and are never freed
+	my $h = Slim::Utils::Timers::setTimer(undef, Time::HiRes::time() + $secs, sub {
+		delete $TIMERS{$key};
 		$cb->();
 	});
-	$TIMERS{$h} = $h;
+	$key = "$h";
+	$TIMERS{$key} = $h;
 	return $h;
 }
 
