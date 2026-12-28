@@ -282,8 +282,6 @@ sub initPlugin {
 			string => sub { my ($token, @a) = @_; my $s = Slim::Utils::Strings::cstring($client, $token, @a); return defined $s && $s ne $token ? $s : undef },
 		});
 	}));
-	eval { Plugins::AudioIn::MaterialBridge::install(catdir(Slim::Utils::Prefs::dir(), 'material-skin')); 1 }
-		or $log->error("Material Skin addition not set up: $@");
 
 	my %cmd = (
 		status         => [ 0, 1, 1, \&_cli_status ],
@@ -323,6 +321,13 @@ sub initPlugin {
 
 	$log->info("AudioIn $VERSION: source " . ($prefs->get('source') // '') . ' ' . ($prefs->get('device') // '')
 		. ', recordings ' . _rips_dir());
+	return;
+}
+
+# the item on Material's home page
+sub postinitPlugin {
+	eval { Plugins::AudioIn::MaterialBridge::load(catdir(Slim::Utils::Prefs::dir(), 'material-skin')); 1 }
+		or $log->error("Material Skin addition not set up: $@");
 	return;
 }
 
